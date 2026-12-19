@@ -190,6 +190,22 @@ GATE-1 / GATE-2 / GATE-3
 
 This optimization handles a literal separator and selected combinations of string literals, `text(it)`, `text(index)` and `+`. It can apply `upper` or `lower` to ASCII text. Other case conversions use the ordinary Unicode implementation.
 
+### Process a table of numbers
+
+A series of small numeric rows can represent events from a game or an application. This example collects the identifiers of active sensors in arrival order.
+
+```tavi
+let readings = 1..6 |> map([it, it % 3])
+show readings |> keep(it[1] > 0) |> map(it[0]) |> join(",")
+```
+```text
+1,2,4,5
+```
+
+For eligible scripts with a final text result, the native compiler can combine integer operations, filters, running totals and formatting. A filter may check a block of candidates together and read the matching positions in their original order. A sort used only for indexed lookups can count the occurrences of each possible value and use cumulative counts to recover a rank.
+
+The generated program checks the range of its inputs, intermediate values and budget. If a check fails it discards the temporary state and runs the ordinary program from the beginning. Earlier output would make a retry observable, so this optimization only accepts declarations before the final expression or `show`.
+
 ### Preserve errors and intermediate results
 
 The generated Rust can include both an optimized calculation and a fallback that evaluates separate stages. The fallback handles cases where the optimized code cannot guarantee the same result, error order or [work limits](reference.md#errors-and-limits). Even a calculation that uses a formula remains subject to the same range and execution limits.
@@ -250,7 +266,7 @@ A successful build checks syntax. An expression such as `show 1 / 0` can still f
 
 ## Compatibility and safety
 
-Native compilation is experimental in Tavi 0.5.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
+Native compilation is experimental in Tavi 0.6.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
 
 Only compile and run scripts you trust. The [language limits](reference.md#errors-and-limits) bound evaluation work. They do not sandbox the compiler, limit its memory use or impose a deadline. Generated source and executables can contain data from the original script.
 

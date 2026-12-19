@@ -57,6 +57,9 @@ function createBytecode({ createRuntime, arities, transforms }) {
       }
     }
 
+    const external = !seen.has('input');
+    if (external) globals.set('input', globals.size);
+
     function expression(node, depth, history = false) {
       pending.push({ ...location(node), depth });
       // Bound the compiler's recursion even for long, left-associated chains.
@@ -197,7 +200,8 @@ function createBytecode({ createRuntime, arities, transforms }) {
     });
     return {
       code: Uint32Array.from(words), costs: Uint16Array.from(costs), depths: Uint16Array.from(depths),
-      sites, constants, functions, locals, lastKind: program.at(-1)?.kind
+      sites, constants, functions, locals, lastKind: program.at(-1)?.kind,
+      inputSlot: external ? globals.get('input') : undefined
     };
   }
 
@@ -217,11 +221,15 @@ function createBytecode({ createRuntime, arities, transforms }) {
     return lines.join('\n');
   }
 
-  function execute(image, tracing) {
+  function execute(image, options) {
+    const { trace: tracing = false } = options;
     const { code, costs, depths, sites, constants, functions, lastKind } = image;
     const { meter, fail, list, string, number, boolean, array, binaryValue,
-      builtin, lookup, show, record, finish } = createRuntime();
+      builtin, lookup, show, record, finish, fromJS } = createRuntime();
     const globals = [Math.PI], defined = [], frames = [], stack = [];
+    if (image.inputSlot !== undefined && Object.hasOwn(options, 'input')) {
+      globals[image.inputSlot] = fromJS({line:1, column:1}, options.input);
+    }
     const histories = [], traced = [];
     let pc = 0, fp = 0, sp = image.locals, baseDepth = 0, value;
     // A frame's argument slots are also its first locals. Iteration variables
@@ -359,7 +367,7 @@ function createBytecode({ createRuntime, arities, transforms }) {
   }
 
   function bind(image) {
-    const entry = ({ trace = false } = {}) => execute(image, trace);
+    const entry = (options = {}) => execute(image, options);
     entry.disassemble = () => disassemble(image);
     return entry;
   }

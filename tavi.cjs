@@ -1,6 +1,6 @@
 'use strict';
 
-// Tavi 0.5.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.6.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -236,8 +236,8 @@ function prepare(source, { engine = 'tree' } = {}) {
   if (engine === 'bytecode') return compile(source);
   if (engine !== 'tree') throw new TypeError('Expected engine "tree" or "bytecode".');
   const program = syntaxTree(source);
-  return function execute({ trace = false } = {}) {
-    return evaluateProgram(program, trace);
+  return function execute(options = {}) {
+    return evaluateProgram(program, options);
   };
 }
 
@@ -396,18 +396,31 @@ function createRuntime() {
     }
   }
 
+  function fromJS(node, value, depth = 0) {
+    spend(node);
+    if (typeof value === 'string') return string(node, value);
+    if (typeof value === 'number') return number(node, value);
+    if (typeof value === 'boolean') return value;
+    if (!Array.isArray(value)) fail(node, 'Expected a Tavi input value.');
+    if (depth >= 64 || value.length > 10000) fail(node, 'Input list is too large or deeply nested.');
+    return list(node, Array.from(value, item => fromJS(node, item, depth + 1)));
+  }
   return {
-    meter, fail, spend, list, string, number, boolean, array,
+    meter, fail, spend, list, string, number, boolean, array, fromJS,
     binaryValue, builtin, lookup, show, record, finish
   };
 }
 
-function evaluateProgram(program, tracing) {
+function evaluateProgram(program, options) {
+  const { trace: tracing = false } = options;
   const {
-    fail, spend, list, string, number, boolean, array,
+    fail, spend, list, string, number, boolean, array, fromJS,
     binaryValue, builtin, lookup, show, record, finish
   } = createRuntime();
   const globals = new Map([['pi', Math.PI]]);
+  if (Object.hasOwn(options, 'input') && !program.some(s => s.name === 'input')) {
+    globals.set('input', fromJS({line:1, column:1}, options.input));
+  }
   const functions = new Map();
   let value, lastKind, depth = 0;
 

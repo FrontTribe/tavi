@@ -1,4 +1,4 @@
-# Tavi 0.5.0 for coding agents
+# Tavi 0.6.0 for coding agents
 
 Tavi is an expression language. Generate plain UTF-8 `.tavi` source. The 0.1 syntax still works. A script prints only through `show`. Run with `node cli.cjs file.tavi`, or add `--trace` to see intermediate values on stderr. Errors include a one-based line and column.
 

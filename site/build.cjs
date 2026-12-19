@@ -32,8 +32,11 @@ const examples = {
   'balance': 'Account balance', 'squares': 'Sum of even squares', 'words': 'Guest list',
   'history': 'Pipeline history', 'factorial': 'Recursion', 'ridgeline': 'Draw a ridgeline',
 };
-const extras = ['docs/grammar.ebnf', 'docs/language.json', 'playground.html', ...Object.keys(examples).map(name => 'examples/' + name + '.tavi')];
+const extras = ['docs/grammar.ebnf', 'docs/language.json', 'playground.html', 'game/flight.tavi', ...Object.keys(examples).map(name => 'examples/' + name + '.tavi')];
 for (const file of extras) write(file, read(file));
+const gameScript = [read('bytecode.cjs'), read('tavi.cjs'),
+  'const flightSource = ' + JSON.stringify(read('game/flight.tavi')) + ';', read('game/render.js')].join('\n');
+write('game.html', read('game/index.html').replace('/* TAVI_GAME */', () => gameScript.replace(/<\/script/gi,'<\\/script')));
 for (const file of ['site.css', 'site.js', 'mark.svg']) write(file, read('site/' + file));
 
 function resolveLink(file, href) {
@@ -183,7 +186,7 @@ write('index.html', frame({ id: 'home', title: 'The Tavi programming language', 
   <h1>Write a rule.<br><em>See every step.</em></h1>
   <p>Tavi lets you inspect each step of a calculation. Follow a player’s progress, check a discount, or find out which numbers changed a result.</p>
   <div class="cta"><a class="button dark" href="${url('getting-started')}">Get started ${arrow}</a>
-  <a class="plain" href="#install">Run locally ↓</a></div></section>
+  <a class="plain" href="/game.html">Play Dusk Runner →</a></div></section>
   ${walkthrough()}
 </div>
 <section class="band" id="install"><div class="wrap setup">

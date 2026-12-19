@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { syntaxTree, language, LanguageError } = require('./tavi.cjs');
 const fuseIntegers = require('./native/fusion.cjs');
+const bounded = require('./native/bounded.cjs');
 const fuseStrings = require('./native/strings.cjs');
 const RUST_FLAGS = Object.freeze(['--edition=2021', '-C', 'opt-level=3', '-C', 'codegen-units=1']);
 const types = { number: 'f64', boolean: 'bool', numbers: 'Vec<f64>', value: 'V' };
@@ -410,6 +411,8 @@ function lower(program, input) {
   const entry = lines.length;
   expansionBudget = 4096;
   open(`fn tavi_run(${parameter ? 'input: f64' : ''}) -> R<(V, Vec<String>)>`);
+  const fast = bounded(program, { declarations, parameter, quote });
+  if (fast) for (const line of fast) emit(line);
   emit('let rt = &mut Runtime::new();');
   // Small scripts can keep globals in the stack frame. Large ones use the
   // heap so a long sequence of bindings cannot exhaust the stack.

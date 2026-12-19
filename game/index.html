@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dusk Runner · Tavi Arcade</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f8f2df;background:#10131f;font:16px/1.5 system-ui,sans-serif}
+main{width:min(1080px,94vw);margin:auto}nav,footer,.stats,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{padding:21px 0 25px}nav strong,small,.stats,button{font:600 12px/1.5 ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase}
+a{color:inherit;text-underline-offset:4px}nav a{text-decoration:none}nav b{color:#f6794c;font-size:19px}
+.bar{margin-bottom:13px}h1{font-size:clamp(28px,5vw,46px);margin:0;letter-spacing:-.055em;line-height:1.04}
+.stats{gap:clamp(12px,3vw,42px);font-size:11px;color:#b1b8cf}.stats b{display:block;color:white;font-size:18px;font-variant-numeric:tabular-nums}
+#hull{color:#fc9069}.stage{isolation:isolate;position:relative;overflow:hidden;border-radius:20px;box-shadow:0 10px 60px #06061150;border:1px solid #ffffff20;background:#202440}
+canvas{display:block;width:100%;touch-action:none}#card{position:absolute;inset:0;display:grid;align-content:center;justify-items:start;padding-left:7%;background:linear-gradient(90deg,#0b102aba,transparent 77%)}#card[hidden]{display:none}
+h2{font-size:clamp(24px,6.6vw,82px);letter-spacing:-.06em;line-height:1.02;margin:8px 0 16px}
+#caption{max-width:320px;margin:0 0 24px;color:#eff4ff;font-size:clamp(13px,1.8vw,18px)}
+button{cursor:pointer;color:#122934;background:#74ead1;border:0;border-radius:8px;padding:13px 22px}
+button:hover{background:#a5ffe9}button:focus-visible,a:focus-visible{outline:3px solid white;outline-offset:3px}
+#pause{padding:9px 14px;background:#282c40;color:#f8f2df}#pause:disabled{opacity:.5;cursor:default}
+footer{padding:16px 0;color:#c6cce3;font-size:14px;flex-wrap:wrap}
+small{color:#88f5dc}details{margin:4px 0 24px;border-top:1px solid #383e53;padding:16px 0;color:#b0bbd8}
+summary{cursor:pointer}pre{overflow:auto;color:#e5e9f5;background:#181d30;border-radius:10px;padding:16px;font:13px/1.6 ui-monospace,monospace}
+@media(max-width:640px){nav{padding:12px 0}.stats{gap:10px}.stats b{font-size:14px}.bar{flex-wrap:wrap}
+#card{padding-left:6%}#card small{display:none}#caption{max-width:60%;font-size:12px;margin:0 0 10px}
+h2{margin:4px 0 8px}button{padding:8px 14px}.stage{border-radius:11px}footer{font-size:13px}.stats{width:100%}}
+</style></head>
+<body><main>
+<nav><strong><b>◩</b> Tavi Arcade</strong><a href="/">Tavi docs ↗</a></nav>
+<div class="bar"><h1>Dusk Runner</h1><div class="stats">
+<div>Score<b id="points">0</b></div><div>Best<b id="best">0</b></div>
+<div>Shield<b id="hull">◆ ◆ ◆</b></div><button id="pause" disabled>Pause</button></div></div>
+<div class="stage">
+<canvas width="1920" height="1000" aria-label="Steer the ship to collect turquoise gems and dodge orange asteroids."></canvas>
+<section id="card"><small>Orbital survival · 01</small><h2 id="title">Ride the dusk.</h2>
+<p id="caption">Collect the green crystals. Dodge the rocks. Keep your ship in one piece.</p>
+<button id="play">Start flight →</button></section>
+</div>
+<footer><span>Move with ← →, A / D or drag. Space pauses or resumes.</span><span>Powered by Tavi bytecode</span></footer>
+<details><summary>Read the flight rules in Tavi</summary><pre id="rules"></pre></details>
+</main><script>/* TAVI_GAME */</script></body></html>

@@ -1,6 +1,6 @@
 # Embed Tavi in a Node.js app
 
-Tavi 0.5 ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
+Tavi ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
 
 The module also exports a `language` object for tooling. The generated [language metadata](language.json) contains the same keywords, operator precedence, constant and built-in signatures plus the package version. Each built-in lists its full argument count, including any value supplied by a pipe.
 
@@ -8,37 +8,23 @@ The module also exports a `language` object for tooling. The generated [language
 
 Suppose an app records screen load times in whole milliseconds. JavaScript collects the measurements and decides what to do with the result. Tavi counts how many loads exceeded 300 ms.
 
-`run(source, options)` takes source text. There is no separate bindings argument in this version. The host below checks each measurement, copies the numbers into a fresh array, and serializes that array as a Tavi list literal. The rule stays fixed.
+An application can pass a different value to a prepared program on each call. The name `input` is available only when the host supplies it. A top-level declaration of the same name takes precedence over the host for the entire program. This preserves existing scripts.
 
 ```js
-const { run } = require('./tavi.cjs');
+const { compile } = require('./tavi.cjs');
 
-function countSlowLoads(samples) {
-  if (!Array.isArray(samples) || samples.length > 1000) {
-    throw new TypeError('Expected at most 1,000 measurements.');
-  }
-
-  const times = [];
-  for (let i = 0; i < samples.length; i++) {
-    const ms = samples[i];
-    if (!Number.isSafeInteger(ms) || ms < 0 || ms > 60000) {
-      throw new RangeError('Each load time must be an integer from 0 to 60,000 ms.');
-    }
-    times.push(ms);
-  }
-
-  const source = [
-    'let times = ' + JSON.stringify(times),
-    'times |> keep(it > 300) |> len'
-  ].join('\n');
-  const { value } = run(source);
-  return value;
-}
-
-console.log(countSlowLoads([120, 330, 300, 410, 195])); // 2
+const slow = compile('input |> keep(it > 300) |> len');
+console.log(slow({ input: [120, 330, 300, 410, 195] }).value); // 2
+console.log(slow({ input: [] }).value); // 0
 ```
 
-This encoding works for the checked numeric list. Tavi has no object or `null` literals, and its string escape syntax differs from JSON. Never splice unchecked text into a program. Keep names, rules, and operators under application control.
+Pass a finite number, boolean, string or list of supported values. Tavi copies the data on entry and charges it against the execution budget. Never splice unchecked text into a program. Keep names, rules and operators under application control.
+
+### Try a live game
+
+[Play Dusk Runner](https://tavi-lang.vercel.app/game.html). Steer with the arrow keys, A and D, or a finger on the screen. Collect crystals and survive asteroid impacts. Press Space to pause or resume. The high score stays on this device when browser storage is available.
+
+The [flight program](../game/flight.tavi) advances the game by one tick. The browser compiles it once, sends the previous state and controls at 60 ticks per second and draws the result. Inspect the flight rules below the game. To play offline, run `npm run build:site` and open `dist/game.html`.
 
 ## Choose an engine
 
@@ -65,7 +51,7 @@ console.log(execute().value); // 115
 console.log(execute({ trace: true }).trace[0].name); // sum
 ```
 
-`prepare` checks syntax once and selects the engine, defaulting to `tree`. Each call to `execute` starts with fresh bindings and can raise evaluation errors. Set tracing on each call. If the measurements in the first example change, the source changes too. Use `run` or prepare the new source.
+`prepare` checks syntax once and selects the engine, defaulting to `tree`. Each call to `execute` starts with fresh bindings and can raise evaluation errors. Set tracing on each call. Pass new data with `execute({ input: measurements })`. Prepare again only when the source changes.
 
 ## Inspect compiled instructions
 

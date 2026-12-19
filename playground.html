@@ -297,7 +297,7 @@ dd { margin: 0; font: 13px/1.6 var(--mono) }
         </section>
       </section>
     </section>
-    <footer><span>Tavi <span class="version">v0.5.0</span></span><span>Runs locally in your browser</span></footer>
+    <footer><span>Tavi <span class="version">v0.6.0</span></span><span>Runs locally in your browser</span></footer>
   </main>
   <dialog id="guide" aria-labelledby="guideTitle">
     <div class="bar"><h2 id="guideTitle"><svg><use href="#book"/></svg>Quick guide</h2>
@@ -398,6 +398,9 @@ function createBytecode({ createRuntime, arities, transforms }) {
         functionDefs.push(stmt);
       }
     }
+
+    const external = !seen.has('input');
+    if (external) globals.set('input', globals.size);
 
     function expression(node, depth, history = false) {
       pending.push({ ...location(node), depth });
@@ -539,7 +542,8 @@ function createBytecode({ createRuntime, arities, transforms }) {
     });
     return {
       code: Uint32Array.from(words), costs: Uint16Array.from(costs), depths: Uint16Array.from(depths),
-      sites, constants, functions, locals, lastKind: program.at(-1)?.kind
+      sites, constants, functions, locals, lastKind: program.at(-1)?.kind,
+      inputSlot: external ? globals.get('input') : undefined
     };
   }
 
@@ -559,11 +563,15 @@ function createBytecode({ createRuntime, arities, transforms }) {
     return lines.join('\n');
   }
 
-  function execute(image, tracing) {
+  function execute(image, options) {
+    const { trace: tracing = false } = options;
     const { code, costs, depths, sites, constants, functions, lastKind } = image;
     const { meter, fail, list, string, number, boolean, array, binaryValue,
-      builtin, lookup, show, record, finish } = createRuntime();
+      builtin, lookup, show, record, finish, fromJS } = createRuntime();
     const globals = [Math.PI], defined = [], frames = [], stack = [];
+    if (image.inputSlot !== undefined && Object.hasOwn(options, 'input')) {
+      globals[image.inputSlot] = fromJS({line:1, column:1}, options.input);
+    }
     const histories = [], traced = [];
     let pc = 0, fp = 0, sp = image.locals, baseDepth = 0, value;
     // A frame's argument slots are also its first locals. Iteration variables
@@ -701,7 +709,7 @@ function createBytecode({ createRuntime, arities, transforms }) {
   }
 
   function bind(image) {
-    const entry = ({ trace = false } = {}) => execute(image, trace);
+    const entry = (options = {}) => execute(image, options);
     entry.disassemble = () => disassemble(image);
     return entry;
   }
@@ -712,7 +720,7 @@ if (typeof module !== 'undefined') module.exports = createBytecode;
 
 'use strict';
 
-// Tavi 0.5.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.6.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -948,8 +956,8 @@ function prepare(source, { engine = 'tree' } = {}) {
   if (engine === 'bytecode') return compile(source);
   if (engine !== 'tree') throw new TypeError('Expected engine "tree" or "bytecode".');
   const program = syntaxTree(source);
-  return function execute({ trace = false } = {}) {
-    return evaluateProgram(program, trace);
+  return function execute(options = {}) {
+    return evaluateProgram(program, options);
   };
 }
 
@@ -1108,18 +1116,31 @@ function createRuntime() {
     }
   }
 
+  function fromJS(node, value, depth = 0) {
+    spend(node);
+    if (typeof value === 'string') return string(node, value);
+    if (typeof value === 'number') return number(node, value);
+    if (typeof value === 'boolean') return value;
+    if (!Array.isArray(value)) fail(node, 'Expected a Tavi input value.');
+    if (depth >= 64 || value.length > 10000) fail(node, 'Input list is too large or deeply nested.');
+    return list(node, Array.from(value, item => fromJS(node, item, depth + 1)));
+  }
   return {
-    meter, fail, spend, list, string, number, boolean, array,
+    meter, fail, spend, list, string, number, boolean, array, fromJS,
     binaryValue, builtin, lookup, show, record, finish
   };
 }
 
-function evaluateProgram(program, tracing) {
+function evaluateProgram(program, options) {
+  const { trace: tracing = false } = options;
   const {
-    fail, spend, list, string, number, boolean, array,
+    fail, spend, list, string, number, boolean, array, fromJS,
     binaryValue, builtin, lookup, show, record, finish
   } = createRuntime();
   const globals = new Map([['pi', Math.PI]]);
+  if (Object.hasOwn(options, 'input') && !program.some(s => s.name === 'input')) {
+    globals.set('input', fromJS({line:1, column:1}, options.input));
+  }
   const functions = new Map();
   let value, lastKind, depth = 0;
 

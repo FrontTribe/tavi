@@ -1,0 +1,23 @@
+# Dusk Runner. One call advances the simulation by 1/60 of a second.
+# Input contains the previous state, signed steering and a target (-1 for keys).
+# State contains x, tick, shields, points, invulnerability, objects, and a seed.
+let state = input[0]
+let tick = state[1] + 1
+let speed = min([8, 3 + tick / 600])
+let movement = if input[2] < 0 then input[1] * 8 else max([-8, min([8, input[2] - state[0]])])
+let x = min([930, max([30, state[0] + movement])])
+let seed = (state[6] * 16807) % 2147483647
+fn near(a, b) = a * a + b * b < 34 * 34
+fn contact(obj) = near(x - obj[0], 420 - obj[1])
+fn move(obj) = [obj[0], obj[1] + speed * obj[3], obj[2], obj[3]]
+let moved = state[5] |> map(move(it))
+let hits = moved |> keep(contact(it))
+let crystals = hits |> keep(it[2]) |> len
+let damaged = state[4] == 0 and len(hits) > crystals
+let shields = if damaged then state[2] - 1 else state[2]
+let grace = if damaged then 75 else max([0, state[4] - 1])
+let points = state[3] + 25 * crystals + (if tick % 30 == 0 then 1 else 0)
+let remaining = moved |> keep(it[1] < 535 and not contact(it))
+let spawn = tick % max([13, 30 - floor(tick / 240)]) == 0
+let fresh = [40 + seed % 881, -24, seed % 5 < 2, 0.9 + (seed % 31) / 100]
+[x, tick, shields, points, grace, if spawn then remaining + [fresh] else remaining, seed]
