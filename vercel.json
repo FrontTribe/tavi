@@ -3,6 +3,10 @@
   "buildCommand": "node build.cjs && node site/build.cjs",
   "installCommand": "",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/docs", "destination": "/docs/getting-started.html", "permanent": false },
+    { "source": "/playground", "destination": "/playground.html", "permanent": false }
+  ],
   "headers": [
     {
       "source": "/(.*)",

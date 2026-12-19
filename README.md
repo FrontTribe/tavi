@@ -1,5 +1,7 @@
 # Tavi
 
+[Documentation](https://tavi-lang.vercel.app/docs/getting-started.html) · [Playground](https://tavi-lang.vercel.app/playground.html) · [Bytecode guide](https://tavi-lang.vercel.app/docs/bytecode.html)
+
 Tavi is a small programming language for rules and calculations you want to inspect. A pipeline transforms data one step at a time. Wrap it in `steps()` to keep the input and every intermediate result.
 
 ```tavi
@@ -22,7 +24,7 @@ If a player reaches the wrong level, inspect the XP totals first. The same techn
 
 ## Try it
 
-**Browser** — Download [playground.html](playground.html) and open the saved file. Everything runs offline. Choose `level-up.tavi` from the filename menu, press **Run**, then select a pipeline stage to see its output. Use the **Engine** menu below the editor to run the same script with the bytecode engine.
+**Browser** — [Open the playground](https://tavi-lang.vercel.app/playground.html) or download [playground.html](playground.html) for offline use. Choose `level-up.tavi` from the filename menu, press **Run**, then select a pipeline stage to see its output. Use the **Engine** menu below the editor to run the same script with the bytecode engine.
 
 **Terminal** — Clone [FrontTribe/tavi](https://github.com/FrontTribe/tavi) and run the examples with Node.js 18 or later. No dependency installation is needed.
 
