@@ -19,6 +19,12 @@ const help = `Tavi ${version}
   node cli.cjs --input data.json --json file.tavi
   node cli.cjs build file.tavi --input-json --json -o program
   node cli.cjs serve file.tavi [--port 3000] [--store FILE]
+  node cli.cjs check [--json] [--input] file.tavi
+  node cli.cjs fmt [--check | --write] file.tavi
+  node cli.cjs debug [--all | --interactive | --json] file.tavi
+  node cli.cjs test [--json] [file or directory ...]
+  node cli.cjs profile [--runs 50] [--engine bytecode] file.tavi
+  node cli.cjs pkg init | add DIRECTORY | install | list | remove NAME
 
   build                     Compile a standalone executable with rustc
   --emit-rust               Write Rust source instead of invoking rustc
@@ -149,7 +155,15 @@ function build(args) {
   }
 }
 
-function main(args) {
+async function main(args) {
+  if (['check','fmt','debug','test','profile'].includes(args[0])) {
+    process.exitCode = await require('./tooling.cjs').main(args);
+    return;
+  }
+  if (args[0] === 'pkg') {
+    process.exitCode = require('./packages.cjs').main(args.slice(1));
+    return;
+  }
   if (args[0] === 'build') return build(args.slice(1));
   if (args[0] === 'serve') return host.serve(args.slice(1));
   const settings = { engine: 'tree', trace: false, disassemble: false };

@@ -16,7 +16,7 @@ function projectRoot(file) {
     if(path.dirname(dir)===dir) return start;
   }
 }
-function load(entry, {resolvePackage} = {}) {
+function load(entry, {resolvePackage = require('./packages.cjs').resolvePackage} = {}) {
   const main = fs.realpathSync(entry);
   const root = projectRoot(main);
   const visiting = new Set(), done = new Set(), locations = [], lines = [];
@@ -43,6 +43,9 @@ function load(entry, {resolvePackage} = {}) {
         if(/^\.\.?\//.test(name) && name.endsWith('.tavi')) {
           const child = fs.realpathSync(path.resolve(path.dirname(file),name));
           if(!inside(base,child)) throw new Error('Import outside the project root.');
+          if(base===root && path.relative(root,child).split(path.sep).some(p=>p.toLowerCase()==='tavi_modules')) {
+            throw new Error('Import an installed package by name so its lock can be verified.');
+          }
           visit(child,base);
         } else if(resolvePackage && base===root && /^[a-z][a-z0-9-]{0,62}$/.test(name)) {
           const pkg=resolvePackage(root,name);

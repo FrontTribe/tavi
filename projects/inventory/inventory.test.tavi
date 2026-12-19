@@ -1,0 +1,4 @@
+import "./items.tavi"
+
+let sample: [Item] = [Item("Lamp", 2, 35), Item("Desk", 1, 120)]
+inventoryValue(sample) == 190 and inventoryValue([]) == 0

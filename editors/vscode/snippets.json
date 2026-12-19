@@ -1,0 +1,18 @@
+{
+  "Named function": {
+    "prefix": "fn",
+    "body": "fn ${1:double}(${2:x}) = ${3:$2 * 2}"
+  },
+  "Map a list": {
+    "prefix": "map",
+    "body": "${1:1..5} |> map(${2:it * 2})"
+  },
+  "Running total": {
+    "prefix": "scan",
+    "body": "${1:1..5} |> scan(${2:0}, ${3:acc + it})"
+  },
+  "Typed record": {
+    "prefix": "record",
+    "body": "record ${1:Player}(${2:hp}: ${3:Number})"
+  }
+}

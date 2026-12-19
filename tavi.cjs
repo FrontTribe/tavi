@@ -1,6 +1,6 @@
 'use strict';
 
-// Tavi 0.8.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.9.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -680,6 +680,7 @@ function evaluateProgram(program, options) {
       if (stmt.kind === 'let') globals.set(stmt.name, value);
       if (stmt.kind === 'show') show(stmt, value);
     }
+    if (options.onStatement) options.onStatement(stmt,value,finish(value,lastKind).trace);
   }
   return finish(value, lastKind);
 }

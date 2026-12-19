@@ -1,0 +1,30 @@
+{
+  "name": "tavi",
+  "displayName": "Tavi",
+  "description": "Check and format Tavi source while editing.",
+  "publisher": "fronttribe",
+  "version": "1.0.0",
+  "license": "MIT",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "activationEvents": ["onLanguage:tavi"],
+  "main": "./extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": { "supported": true }
+  },
+  "contributes": {
+    "languages": [{
+      "id": "tavi",
+      "aliases": ["Tavi", "tavi"],
+      "extensions": [".tavi"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "tavi",
+      "scopeName": "source.tavi",
+      "path": "./tavi.tmLanguage.json"
+    }],
+    "snippets": [{ "language": "tavi", "path": "./snippets.json" }]
+  }
+}

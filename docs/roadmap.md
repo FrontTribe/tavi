@@ -1,6 +1,6 @@
 # Tavi design goals
 
-[Tavi 0.8.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. Both JavaScript engines accept [runtime data](embedding.md#send-measurements-to-a-rule). WebAssembly remains a proposal. The sections below describe how to evaluate future changes.
+[Tavi 0.9.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. Both JavaScript engines accept [runtime data](embedding.md#send-measurements-to-a-rule). WebAssembly remains a proposal. The sections below describe how to evaluate future changes.
 
 ## 1. Make programs easy to read and repair
 

@@ -4,11 +4,18 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node: [18, 24, 26]
+        include:
+          - os: macos-latest
+            node: 24
+          - os: windows-latest
+            node: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -18,7 +25,10 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: rustc --version
+      - run: node build.cjs --check
       - run: npm test
         env:
           TAVI_REQUIRE_RUST: '1'
+      - run: npm run test:http
+      - run: node cli.cjs test projects
       - run: node site/build.cjs

@@ -1,0 +1,19 @@
+{
+  "name": "Tavi",
+  "scopeName": "source.tavi",
+  "patterns": [
+    { "match": "#.*$", "name": "comment.line.number-sign.tavi" },
+    { "begin": "\"", "end": "\"|$", "name": "string.quoted.double.tavi", "patterns": [{ "include": "#escape" }] },
+    { "begin": "'", "end": "'|$", "name": "string.quoted.single.tavi", "patterns": [{ "include": "#escape" }] },
+    { "match": "\\b(let|fn|record|import|show|if|then|else)\\b", "name": "keyword.control.tavi" },
+    { "match": "\\b(true|false|pi|null)\\b", "name": "constant.language.tavi" },
+    { "match": "\\b(Number|Text|Bool|List|Record|Null)\\b", "name": "storage.type.tavi" },
+    { "match": "\\b(and|or|not)\\b|\\|>|\\.\\.|==|!=|<=|>=|[-+*/%<>=]", "name": "keyword.operator.tavi" },
+    { "match": "(?<!\\w)(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?\\b", "name": "constant.numeric.tavi" },
+    { "match": "\\b(it|acc|index)\\b", "name": "variable.language.tavi" },
+    { "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()", "name": "entity.name.function.tavi" }
+  ],
+  "repository": {
+    "escape": { "match": "\\\\.", "name": "constant.character.escape.tavi" }
+  }
+}

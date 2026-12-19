@@ -1,4 +1,4 @@
-# Tavi 0.8.0 for coding agents
+# Tavi 0.9.0 for coding agents
 
 Tavi is an expression language. Generate plain UTF-8 `.tavi` source. A script prints only through `show`. Run with `node cli.cjs file.tavi`, or add `--trace` to see intermediate values on stderr. Errors include a one-based line and column.
 
@@ -45,6 +45,8 @@ show scores[1]
 `sum([])` is zero. Guard empty lists before indexing, `min` or `max`. Lists and records hold at most 10,000 entries. Bindings are immutable. Test an empty case and a boundary case before returning code.
 
 ## Project files
+
+Run `node cli.cjs check --json main.tavi` for structured diagnostics. Pass `--input` when the host supplies data. Use `fmt --check` to check layout, `debug --json` to inspect a recorded run and `test` to compare both engines on files ending in `.test.tavi`. See [developer tools](tooling.md) and [local packages](packages.md).
 
 Start a file with `import "./items.tavi"` on its own line. Imported files contain declarations only. Use `node cli.cjs projects/inventory/main.tavi` to run the [inventory example](modules.md). Use `compile(source)({input: data})` to pass a new JSON value to the same compiled rule on each call.
 

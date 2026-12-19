@@ -1,4 +1,4 @@
-# Tavi 0.8.0 language reference
+# Tavi 0.9.0 language reference
 
 Tavi evaluates expressions over numbers, booleans, strings, lists, records and `null`. A pipeline passes each result to the next function. Wrap the pipeline in `steps()` to use intermediate results in the program.
 

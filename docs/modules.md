@@ -27,6 +27,7 @@ show inventoryValue(stock)
 
 ## Resolution and scope
 
+- To load a [local package](packages.md), use a bare package name such as `import "score"`. The loader verifies the vendored copy against the project lock. Access to the package cache through a relative import is rejected.
 - Start relative imports with `./` or `../`. Use forward slashes and include the `.tavi` extension. Paths are relative to the importing file. Use single or double quotes without escapes.
 - The closest ancestor containing `tavi.json` is the project root. With no manifest the entry file’s directory is the root. Paths, including resolved symbolic links, must stay inside the project.
 - A library can contain `record`, `fn` and `let` declarations. It cannot print or run a bare expression. Declarations from dependencies run first, in import order, once per canonical file. All files share the same global scope. Duplicate definitions raise an error.
