@@ -1,6 +1,6 @@
-# Tavi 0.6.0 language reference
+# Tavi 0.7.0 language reference
 
-Tavi evaluates expressions over numbers, booleans, strings and lists. A pipeline passes each result to the next function. Wrap the pipeline in `steps()` to use intermediate results in the program.
+Tavi evaluates expressions over numbers, booleans, strings, lists, records and `null`. A pipeline passes each result to the next function. Wrap the pipeline in `steps()` to use intermediate results in the program.
 
 ```tavi
 let readings = [8, -1, 4, 6]
@@ -17,7 +17,7 @@ Each example is a complete script. See the [grammar](grammar.ebnf) for syntax an
 
 ## Execution engines
 
-All targets share the parser and accept the 0.1 syntax. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for a virtual machine implemented in JavaScript. Engine selection belongs to the host or CLI. A script needs no changes to switch engines.
+All targets share the parser. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for a virtual machine implemented in JavaScript. Engine selection belongs to the host or CLI. A script needs no changes to switch engines.
 
 Use `node cli.cjs --engine bytecode file.tavi` to run the virtual machine or `node cli.cjs --disassemble file.tavi` to inspect the instructions without running them. See the [bytecode guide](bytecode.md) and [embedding guide](embedding.md) for more detail.
 
@@ -31,10 +31,11 @@ Tavi parses the entire source, then executes statements in order. Each run start
 | --- | --- |
 | `let name = expression` | Evaluate the expression once and bind the result to a new global name. |
 | `fn name(parameters) = expression` | Define a named function. Its body runs when called. |
+| `record Name(field: Type)` | Declare a record type and constructor with one or more typed fields, or use `record Name()` for an empty record. |
 | `show expression` | Evaluate and print the value. |
 | `expression` | Evaluate the value. A script leaves it unprinted. |
 
-A newline or `;` separates statements. Parentheses and square brackets allow line breaks anywhere between tokens. Outside those delimiters, continue a line where an expression is required, such as after `=` or a binary operator. A line break can also appear on either side of `|>` or before `then` and `else`. Lists, calls and parameter lists allow a trailing comma.
+A newline or `;` separates statements. Parentheses, brackets and braces allow line breaks anywhere between tokens. Outside those delimiters, continue a line where an expression is required, such as after `=` or a binary operator. A line break can also appear on either side of `|>` or before `then` and `else`. Lists, records, calls and parameter lists allow a trailing comma.
 
 ```tavi
 fn price(count, rate) =
@@ -57,13 +58,15 @@ Scripts print only `show` results. The prompt and `-e` also echo a final bare ex
 
 ## Names and scope
 
-Names are case-sensitive and match `[A-Za-z_][A-Za-z0-9_]*`. The reserved words are `let`, `fn`, `show`, `if`, `then`, `else`, `true`, `false`, `and`, `or` and `not`.
+Names are case-sensitive and match `[A-Za-z_][A-Za-z0-9_]*`. The reserved words are `let`, `fn`, `show`, `if`, `then`, `else`, `true`, `false`, `null`, `and`, `or` and `not`. The name `record` introduces a declaration only at the start of a statement when followed by a name. Existing functions named `record` still work.
+
+When migrating from 0.6 or earlier, rename variables or functions called `null` and any global definitions named `keys`, `has` or `put`. These names now denote a literal or a built-in function.
 
 - Global values and functions share one set of names. A definition cannot replace an earlier definition, the numeric constant `pi` or a built-in function.
 - A function takes exactly its declared number of arguments. Parameter names must be distinct. Its single body expression supplies the return value.
 - A function looks up values in its parameters first, then in globals defined by the time the call runs. Caller-local names stay in the caller. A parameter can hide a global of the same name.
 - Calls resolve a function by name. Functions can call themselves or other functions already defined when the call executes. Functions cannot be stored in a list or passed as values.
-- Bindings and lists are immutable. There are no assignment statements, loops, imports, file operations or network operations.
+- Bindings, lists and records are immutable. Pass a new value to the next expression to represent a change.
 
 ```tavi
 fn cost(quantity) = quantity * rate
@@ -85,6 +88,8 @@ show factorial(5)
 | Boolean | Only `true` and `false` satisfy a boolean check. |
 | String | Single or double quotes delimit one line of Unicode text. Supported escapes are `\n`, `\r`, `\t`, `\\`, `\"` and `\'`. |
 | List | An ordered, eagerly evaluated sequence. Elements can mix types and include other lists. `[]` is empty. |
+| Record | An immutable mapping from distinct text keys to values. `{}` is empty. |
+| Null | The single value `null` represents an explicit absence. It cannot be used as a condition. Test it with `== null`. |
 
 Lists and strings use zero-based indexing. An index must be a nonnegative safe integer smaller than the length. String indexing and `len` count Unicode code points. A visible character composed of multiple code points can occupy several positions.
 
@@ -104,13 +109,58 @@ show 4..4
 [4]
 ```
 
+## Records and dictionaries
+
+A record literal lists fields inside braces. Field values evaluate from left to right. Keys can be identifiers or quoted strings. Quote reserved words, empty strings and keys containing spaces or punctuation. Duplicate keys are syntax errors. Reading a field with `p.hp` is equivalent to `p["hp"]`. Brackets also accept a computed text key.
+
+```tavi
+let first = {hp: 10, "display name": "Kai", target: null}
+let next = first |> put("hp", first.hp - 3)
+show [first.hp, next.hp, next["display name"]]
+show has(next, "target")
+show if has(next, "rank") then next.rank else 0
+show next
+```
+```text
+[10, 7, "Kai"]
+true
+0
+{"display name": "Kai", "hp": 7, "target": null}
+```
+
+An absent key raises a missing-field error. A present key may hold `null`. The [record functions](builtins.md#work-with-records-and-dictionaries) distinguish these cases and support updates without mutation. Records compare recursively by keys and values, independent of insertion order. Both `keys` and the printed form use ascending UTF-16 code unit order. Records print with quoted, escaped keys and nested strings.
+
+## Checked records and collections
+
+Declare a record before referring to it as a type. Each field needs a type. The declaration defines a constructor that takes arguments in field order. An annotation on a `let` binding checks the resulting value. Annotated function parameters are checked in declaration order after evaluating the arguments and before running the body, even when a parameter is unused.
+
+```tavi
+record Player(name: Text, hp: Number)
+fn alive(player: Player) = player.hp > 0
+let team: [Player] = [
+  Player("Kai", 12),
+  {hp: 0, name: "Sol"},
+  Player("Mia", 5),
+]
+show team |> keep(alive(it)) |> map(it.name)
+show team |> map(it.hp) |> sum
+```
+```text
+["Kai", "Mia"]
+17
+```
+
+The built-in type names are `Number`, `Text`, `Bool`, `Null`, `Record` and `List`. Both `Record` and `List` allow mixed contents. Brackets require each item to satisfy the enclosed type. For example, `[[Number]]` is a list of numeric lists. An empty list passes any list annotation. Unknown type names and repeated record declarations are syntax errors. Recursive record declarations and forward references to types are unsupported.
+
+Checks run when the binding or call executes. They never convert values. A named record accepts any record with exactly the declared keys and matching types, including a literal with fields in another order. Extra or missing fields fail the check. The constructor returns an ordinary record. Calling `put` can change its shape, so use another annotation where the result must keep the original fields. For example, `let counts: [Number] = [1, "2"]` raises `Expected [Number] for "counts".`
+
 ## Operators and evaluation order
 
 Rows run from strongest to weakest binding. Binary operators at the same level associate left to right. Prefix operators nest from right to left. Use parentheses to override grouping.
 
 | Operators | Meaning |
 | --- | --- |
-| `f(...)` and `x[i]` | Named call and indexing |
+| `f(...)`, `x[i]` and `x.name` | Named call, indexing and field access |
 | Unary `-`, `not` | Numeric negation and boolean negation |
 | `*`, `/`, `%` | Multiplication, division and remainder. A nonzero remainder has the dividend's sign. |
 | `+`, `-` | Addition and subtraction. `+` also concatenates two strings or two lists. |
@@ -211,15 +261,16 @@ A syntax or runtime error stops the run. Diagnostics include a message, line and
 | --- | ---: |
 | Source length before line-ending normalization | 100,000 UTF-16 code units |
 | String length | 65,536 UTF-16 code units |
-| Items per list or range | 10,000 |
-| Nested list levels | 64 |
-| Expanded size per list | 100,000 units |
+| Items per list or range, or fields per record | 10,000 |
+| Combined list and record nesting | 64 |
+| Bracket pairs in a type annotation | 64 |
+| Expanded size per list or record | 100,000 units |
 | Parser expression nesting | 256 |
 | Simultaneously active expression evaluations | 256 |
 | Execution budget | 2,000,000 work units |
 | Printed output, counting a newline for each `show` | 200,000 UTF-16 code units |
 | Trace entries | 200 |
 
-Each number, boolean and list container counts as one expanded unit. A string counts as one plus its UTF-16 length. List size includes every element recursively, counting shared values each time they appear. These rules also apply to histories returned by `steps`.
+Each number, boolean, `null`, list container and record container counts as one expanded unit. A string counts as one plus its UTF-16 length. A container includes every element recursively, counting shared values each time they appear. A record also includes the size of each key as a string. These rules apply to histories returned by `steps` as well. Each runtime annotation check spends the expanded size of the checked value.
 
 Evaluation spends at least one work unit per expression, with additional charges for operations such as building lists, processing strings and comparing values. Deep recursion can reach the evaluation limit well before 256 function calls. Exceeding a size, nesting or work limit raises an error. When the trace fills, execution continues and the interpreter marks the trace as truncated if another stage completes.

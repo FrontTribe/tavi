@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const readline = require('node:readline');
 const { run, compile, format, LanguageError } = require('./tavi.cjs');
 const { version } = require('./package.json');
+const { load, locate } = require('./modules.cjs');
 
 const help = `Tavi ${version}
 
@@ -32,7 +33,7 @@ function preview(value) {
   return text.length > 100 ? text.slice(0, 99) + '…' : text;
 }
 
-function evaluate(source, label, { engine, trace, disassemble }, echo, previous) {
+function evaluate(source, label, { engine, trace, disassemble, locations }, echo, previous) {
   try {
     if (disassemble) {
       const listing = compile(source).disassemble();
@@ -42,7 +43,8 @@ function evaluate(source, label, { engine, trace, disassemble }, echo, previous)
     const result = run(source, { engine, trace });
     if (trace) {
       for (const step of result.trace.slice(previous?.trace.length ?? 0)) {
-        console.error(`${label}:${step.line}  ${preview(step.input)} |> ${step.name} → ${preview(step.output)}`);
+        const origin = locations?.[step.line - 1];
+        console.error(`${origin?.file || label}:${origin?.line || step.line}  ${preview(step.input)} |> ${step.name} → ${preview(step.output)}`);
       }
       if (result.traceTruncated && !previous?.traceTruncated) {
         console.error('Trace limited to the first ' + result.trace.length + ' stages. Execution continued.');
@@ -53,13 +55,17 @@ function evaluate(source, label, { engine, trace, disassemble }, echo, previous)
     return result;
   } catch (error) {
     if (!(error instanceof LanguageError)) throw error;
-    diagnostic(error, source, label);
+    diagnostic(locate(error, locations), source, label);
   }
 }
 
-function diagnostic({ line, column, message }, source, label) {
+function diagnostic({ line, column, message, file }, source, label) {
+  if (file) {
+    label = file;
+    try { source = fs.readFileSync(file, 'utf8'); } catch { source = ''; }
+  }
   console.error(`${label}:${line}:${column}: ${message}`);
-  const row = source.split(/\r\n?|\n/)[line - 1];
+  const row = source?.split(/\r\n?|\n/)[line - 1];
   if (row !== undefined) {
     console.error('  ' + row);
     console.error('  ' + row.slice(0, column - 1).replace(/[^\t]/g, ' ') + '^');
@@ -111,15 +117,15 @@ function build(args) {
     else file = option;
   }
   if (!file || !output) return usageError('build requires a file and -o PATH');
-  let source;
+  let source, locations;
   try {
-    source = fs.readFileSync(file, 'utf8');
+    ({source, locations} = load(file));
     const { buildNative, emitRust } = require('./native.cjs');
     const label = require('node:path').basename(file);
-    if (emitOnly) fs.writeFileSync(output, emitRust(source, { label }), { flag: 'wx' });
-    else buildNative(source, output, { label });
+    if (emitOnly) fs.writeFileSync(output, emitRust(source, { label, locations }), { flag: 'wx' });
+    else buildNative(source, output, { label, locations });
   } catch (error) {
-    if (error instanceof LanguageError) diagnostic(error, source, file);
+    if (error instanceof LanguageError) diagnostic(locate(error, locations), source, file);
     else if (error.code === 'EEXIST') console.error('tavi: output already exists: ' + output);
     else console.error('tavi: ' + error.message);
     process.exitCode = 1;
@@ -163,9 +169,11 @@ function main(args) {
   let source = expression;
   if (source === undefined) {
     try {
-      source = fs.readFileSync(stdin ? 0 : file, 'utf8');
+      if (stdin) source = fs.readFileSync(0, 'utf8');
+      else ({ source, locations: settings.locations } = load(file));
     } catch (error) {
-      console.error('tavi: ' + error.message);
+      if (error instanceof LanguageError) diagnostic(error, source, file);
+      else console.error('tavi: ' + error.message);
       process.exitCode = 1;
       return;
     }

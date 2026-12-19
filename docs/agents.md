@@ -1,6 +1,6 @@
-# Tavi 0.6.0 for coding agents
+# Tavi 0.7.0 for coding agents
 
-Tavi is an expression language. Generate plain UTF-8 `.tavi` source. The 0.1 syntax still works. A script prints only through `show`. Run with `node cli.cjs file.tavi`, or add `--trace` to see intermediate values on stderr. Errors include a one-based line and column.
+Tavi is an expression language. Generate plain UTF-8 `.tavi` source. A script prints only through `show`. Run with `node cli.cjs file.tavi`, or add `--trace` to see intermediate values on stderr. Errors include a one-based line and column.
 
 The default engine is `tree`. Use `--engine bytecode` to run the same source on the virtual machine. Use `--disassemble` for an instruction listing without execution. Both engines support tracing. See the [bytecode guide](bytecode.md).
 
@@ -24,7 +24,9 @@ show scores[1]
 ```
 
 - Statements are `let name = expr`, `fn name(a, b) = expr`, `show expr`, or an expression. One per line. Comments start with `#`. Names are case-sensitive ASCII letters, digits and underscores, with no initial digit. Globals bind once. A function has a single expression body, sees parameters and globals, and can recurse.
-- Values are finite numbers, booleans `true` and `false`, quoted strings and lists. Use `[]` for an empty list. Index from zero. Negative or missing indexes raise errors. Ranges include both ends, so `3..1` is `[3, 2, 1]`.
+- Values are finite numbers, booleans `true` and `false`, quoted strings, lists, records and `null`. Use `[]` for an empty list and `{}` for an empty record. Index lists from zero. Negative or missing indexes raise errors. Ranges include both ends, so `3..1` is `[3, 2, 1]`.
+- Use `{hp: 10, "display name": "Kai"}` for a dictionary. Read `p.hp` or `p["display name"]`. Missing keys raise errors. Guard access with `has(p, key)`. Use `put(p, key, value)` to return a new record. `keys(p)` returns sorted text keys.
+- Declare `record Player(hp: Number)` before `let team: [Player] = [Player(10)]`. Check parameters with `fn alive(p: Player) = p.hp > 0`. Types are checked at runtime. Use `Number`, `Text`, `Bool`, `Null`, `List`, `Record`, a declared record name or a list of any of these in brackets. Named records require exactly the declared fields.
 - Write `if condition then a else b` with both branches. Only the chosen branch runs. Conditions require booleans. Use `and`, `or`, `not`, `==`, `!=`, `<`, `<=`, `>`, `>=`. Equality compares nested values. Ordering is numeric.
 - Use `+ - * / %` for numbers. Division can produce fractions. Use `+` between two strings or two lists to concatenate. Convert explicitly with `text(value)`. Printed strings are unquoted except inside lists. Lists print with a comma and space between values.
 - `x |> f(y)` calls `f(x, y)`. `x |> f` calls `f(x)`. The pipe binds more loosely than arithmetic and comparisons. Parenthesize a pipeline inside a larger expression. A new line can start with `|>`.
@@ -40,4 +42,8 @@ show scores[1]
 | Strings | `text(x)`, `upper(s)`, `lower(s)`, `len(s)`. Length counts Unicode code points. `len(xs)` also counts list items. |
 | Numbers | `abs(x)`, `round(x)`, `floor(x)`, `ceil(x)`, `sqrt(x)`, `sin(x)`, `cos(x)` and the constant `pi` |
 
-`sum([])` is zero. Guard empty lists before indexing, `min` or `max`. Lists hold at most 10,000 items. There are no assignments after binding, loops, lambdas, objects, imports, file operations or network calls. Use a host for input, rendering and persistent state. Test an empty case and a boundary case before returning code.
+`sum([])` is zero. Guard empty lists before indexing, `min` or `max`. Lists and records hold at most 10,000 entries. Bindings are immutable. Test an empty case and a boundary case before returning code.
+
+## Project files
+
+Start a file with `import "./items.tavi"` on its own line. Imported files contain declarations only. Use `node cli.cjs projects/inventory/main.tavi` to run the [inventory example](modules.md). Use `compile(source)({input: data})` to pass a new JSON value to the same compiled rule on each call.

@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const source = $('source');
 const docs = new Map(Object.entries(examples).map(([name, code]) => [name, { original: code, code }]));
 const hints = {
+  'party.tavi': 'Change the recovery amount and see which players reach full health.',
   'ridgeline.tavi': 'Change <code>x / 3</code> to <code>x / 2</code> and run again to add more peaks.',
   'hello.tavi': 'Try replacing <code>world</code> with your name.',
   'level-up.tavi': 'Change <code>xpPerLevel</code> to <code>75</code>. Select <code>scan</code> to inspect total XP.',
@@ -107,7 +108,7 @@ $('copyBtn').onclick = async () => {
 
 // The textarea owns editing and selection. Its noninteractive mirror adds color.
 const tokens = /#[^\n]*|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?|\|>|\.\.|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_]\w*/g;
-const reserved = new Set('let fn show if then else true false and or not'.split(' '));
+const reserved = new Set('let fn record show if then else true false null and or not'.split(' '));
 const scopeNames = new Set(['acc','it','index','pi']);
 function paint() {
   const code = source.value;

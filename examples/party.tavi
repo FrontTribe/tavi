@@ -1,0 +1,10 @@
+# Restore three health points to each active player, up to 10.
+record Player(name: Text, hp: Number)
+fn recover(p: Player) =
+  if p.hp == 0 then p else put(p, "hp", min([10, p.hp + 3]))
+
+let party: [Player] = [Player("Kai", 8), Player("Mia", 0), Player("Sol", 4)]
+let healed: [Player] = party |> map(recover(it))
+
+show healed |> keep(it.hp > 0) |> map(it.name) |> join(" + ")
+show healed |> map(it.hp)

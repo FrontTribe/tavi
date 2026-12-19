@@ -1,5 +1,5 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
   "extension": ".tavi",
   "keywords": [
     "let",
@@ -10,9 +10,18 @@
     "else",
     "true",
     "false",
+    "null",
     "and",
     "or",
     "not"
+  ],
+  "types": [
+    "Number",
+    "Text",
+    "Bool",
+    "Null",
+    "Record",
+    "List"
   ],
   "constants": {
     "pi": 3.141592653589793
@@ -106,6 +115,18 @@
     "steps": {
       "arity": 1,
       "argumentMode": "pipeline"
+    },
+    "keys": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "has": {
+      "arity": 2,
+      "argumentMode": "values"
+    },
+    "put": {
+      "arity": 3,
+      "argumentMode": "values"
     },
     "abs": {
       "arity": 1,

@@ -20,7 +20,7 @@ function write(file, contents) {
 const url = id => '/docs/' + id + '.html';
 const groups = [
   ['Start here', [['getting-started', 'Your first program'], ['examples', 'Examples']]],
-  ['Language', [['reference', 'Language reference'], ['builtins', 'Built-in functions'], ['bytecode', 'Bytecode'], ['native', 'Native compiler']]],
+  ['Language', [['reference', 'Language reference'], ['builtins', 'Built-in functions'], ['modules', 'Modules'], ['bytecode', 'Bytecode'], ['native', 'Native compiler']]],
   ['Integration', [['embedding', 'Embed in Node.js'], ['agents', 'Coding agents']]],
   ['Project', [['roadmap', 'Roadmap'], ['contributing', 'Contributing']]],
 ];
@@ -30,7 +30,7 @@ const guides = groups.flatMap(([section, items]) => items.map(([id, label]) => (
 const examples = {
   'hello': 'Hello, world', 'level-up': 'Quest levels', 'load-times': 'Slow screen loads',
   'balance': 'Account balance', 'squares': 'Sum of even squares', 'words': 'Guest list',
-  'history': 'Pipeline history', 'factorial': 'Recursion', 'ridgeline': 'Draw a ridgeline',
+  'party': 'Heal a party', 'history': 'Pipeline history', 'factorial': 'Recursion', 'ridgeline': 'Draw a ridgeline',
 };
 const extras = ['docs/grammar.ebnf', 'docs/language.json', 'playground.html', 'game/flight.tavi', ...Object.keys(examples).map(name => 'examples/' + name + '.tavi')];
 for (const file of extras) write(file, read(file));

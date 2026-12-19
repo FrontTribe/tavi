@@ -1,0 +1,4 @@
+import "./items.tavi"
+
+let stock: [Item] = [Item("Lamp", 2, 35), Item("Desk", 1, 120)]
+show inventoryValue(stock)

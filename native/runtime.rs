@@ -1,5 +1,6 @@
 // Tavi's native value representation and checked operations. This file is
 // included in each generated program. All state belongs to one run.
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 type Loc = (usize, usize);
@@ -59,8 +60,10 @@ fn utf16_len(s: &str) -> usize {
 enum V {
     Num(f64),
     Bool(bool),
+    Null,
     Str(Rc<Text>),
     List(Rc<List>),
+    Record(Rc<Record>),
     Void,
 }
 
@@ -76,6 +79,25 @@ struct List {
     size: usize,
     height: usize,
 }
+
+#[derive(Debug, PartialEq)]
+struct Record {
+    fields: BTreeMap<String, V>,
+    size: usize,
+    height: usize,
+}
+
+impl Record {
+    // Rust strings normally compare in UTF-8 order. The other targets
+    // order keys by UTF-16 code unit, including supplementary characters.
+    fn ordered(&self) -> Vec<(&String, &V)> {
+        let mut fields: Vec<_> = self.fields.iter().collect();
+        fields.sort_unstable_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        fields
+    }
+}
+
+type Schemas = &'static [(&'static str, &'static [(&'static str, &'static str)])];
 
 impl V {
     fn num(&self, loc: Loc) -> R<f64> {
@@ -113,10 +135,56 @@ impl V {
         }
     }
 
+    fn record(&self, loc: Loc) -> R<&Record> {
+        match self {
+            Self::Record(record) => Ok(record),
+            _ => Err(err(loc, "Expected a record.")),
+        }
+    }
+
+    fn matches_type(&self, ty: &str, schemas: Schemas) -> bool {
+        match ty {
+            "Number" => matches!(self, Self::Num(_)),
+            "Bool" => matches!(self, Self::Bool(_)),
+            "Text" => matches!(self, Self::Str(_)),
+            "Null" => matches!(self, Self::Null),
+            "Record" => matches!(self, Self::Record(_)),
+            "List" => matches!(self, Self::List(_)),
+            _ if ty.starts_with('[') => {
+                let inner = &ty[1..ty.len() - 1];
+                matches!(self, Self::List(xs) if xs.values.iter().all(|v| v.matches_type(inner, schemas)))
+            }
+            _ => {
+                let Self::Record(r) = self else {
+                    return false;
+                };
+                let Ok(i) = schemas.binary_search_by_key(&ty, |s| s.0) else {
+                    return false;
+                };
+                let fields = schemas[i].1;
+                r.fields.len() == fields.len()
+                    && fields.iter().all(|&(key, inner)| {
+                        r.fields
+                            .get(key)
+                            .is_some_and(|v| v.matches_type(inner, schemas))
+                    })
+            }
+        }
+    }
+
+    fn height(&self) -> usize {
+        match self {
+            Self::List(list) => list.height,
+            Self::Record(record) => record.height,
+            _ => 0,
+        }
+    }
+
     fn size(&self) -> usize {
         match self {
             Self::Str(s) => s.units + 1,
             Self::List(list) => list.size,
+            Self::Record(record) => record.size,
             _ => 1,
         }
     }
@@ -133,10 +201,23 @@ impl V {
     fn write_to(&self, out: &mut String, nested: bool) {
         match self {
             Self::Void => out.push_str("undefined"),
+            Self::Null => out.push_str("null"),
             Self::Num(n) => out.push_str(&format_number(*n)),
             Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Self::Str(s) if nested => quote(out, &s.value),
             Self::Str(s) => out.push_str(&s.value),
+            Self::Record(r) => {
+                out.push('{');
+                for (i, (key, item)) in r.ordered().iter().enumerate() {
+                    if i != 0 {
+                        out.push_str(", ");
+                    }
+                    quote(out, key);
+                    out.push_str(": ");
+                    item.write_to(out, true);
+                }
+                out.push('}');
+            }
             Self::List(list) => {
                 out.push('[');
                 for (i, item) in list.values.iter().enumerate() {
@@ -273,9 +354,7 @@ impl Runtime {
         let (mut size, mut height) = (1, 1);
         for item in &values {
             size += item.size();
-            if let V::List(child) = item {
-                height = height.max(child.height + 1);
-            }
+            height = height.max(item.height() + 1);
         }
         if size > 100_000 || height > 64 {
             return Err(err(loc, "This list is too large or deeply nested."));
@@ -288,7 +367,56 @@ impl Runtime {
         })))
     }
 
+    fn dictionary(&mut self, loc: Loc, fields: BTreeMap<String, V>) -> R<V> {
+        if fields.len() > 10_000 {
+            return Err(err(loc, "A record can have at most 10,000 fields."));
+        }
+        let (mut size, mut height) = (1, 1);
+        for (key, value) in &fields {
+            let units = utf16_len(key);
+            if units > 65_536 {
+                return Err(err(loc, "Text exceeds 65,536 characters."));
+            }
+            size += 1 + units + value.size();
+            height = height.max(1 + value.height());
+        }
+        if size > 100_000 || height > 64 {
+            return Err(err(loc, "This record is too large or deeply nested."));
+        }
+        self.spend(loc, size)?;
+        Ok(V::Record(Rc::new(Record {
+            fields,
+            size,
+            height,
+        })))
+    }
+
+    fn check(&mut self, loc: Loc, v: &V, ty: &str, name: &str, schemas: Schemas) -> R<()> {
+        self.spend(loc, v.size())?;
+        if !v.matches_type(ty, schemas) {
+            return Err(err(loc, format!("Expected {ty} for \"{name}\".")));
+        }
+        Ok(())
+    }
+
+    fn put(&mut self, loc: Loc, target: &V, key: &V, value: V) -> R<V> {
+        let r = target.record(loc)?;
+        let key = &key.text(loc)?.value;
+        let mut fields = r.fields.clone();
+        fields.insert(key.clone(), value);
+        self.dictionary(loc, fields)
+    }
+
     fn lookup(&mut self, loc: Loc, target: &V, key: &V) -> R<V> {
+        if let V::Record(record) = target {
+            let key = &key.text(loc)?.value;
+            return record.fields.get(key).cloned().ok_or_else(|| {
+                let mut reason = String::from("Missing field ");
+                quote(&mut reason, key);
+                reason.push('.');
+                err(loc, reason)
+            });
+        }
         let index = key.integer(loc)?;
         let i = if index < 0.0 {
             usize::MAX
@@ -371,6 +499,25 @@ impl Runtime {
 
     fn builtin(&mut self, loc: Loc, name: &str, a: V, b: V) -> R<V> {
         match name {
+            "keys" => {
+                let keys = a
+                    .record(loc)?
+                    .ordered()
+                    .into_iter()
+                    .map(|(key, _)| {
+                        V::Str(Rc::new(Text {
+                            value: key.clone(),
+                            units: utf16_len(key),
+                        }))
+                    })
+                    .collect();
+                return self.list(loc, keys);
+            }
+            "has" => {
+                return Ok(V::Bool(
+                    a.record(loc)?.fields.contains_key(&b.text(loc)?.value),
+                ))
+            }
             "text" => {
                 return match a {
                     V::Str(s) => self.finish_string(loc, s),
@@ -401,6 +548,10 @@ impl Runtime {
                 );
             }
             "len" => {
+                if let V::Record(r) = &a {
+                    self.spend(loc, r.fields.len())?;
+                    return Ok(V::Num(r.fields.len() as f64));
+                }
                 if let V::Str(s) = &a {
                     self.spend(loc, s.units)?;
                     return Ok(V::Num(s.value.chars().count() as f64));

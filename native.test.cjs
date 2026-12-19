@@ -429,3 +429,102 @@ native('fused and checked stages charge identical work, even at the last availab
   const result = execute(exe,[]);
   assert.equal(result.status,0,result.stderr);
 });
+
+const dataCases = [
+  'show {z: "last", a: 1, empty: {}, b: [true, null]}',
+  'show {x: 2, y: {x: -1}}.y.x',
+  'show {"": true, "if": false}[""]',
+  'show {ifx: 1, "two words": 2}["two words"]',
+  'show {a: 1, b: [null, {x: 2}]} == {b: [null, {x: 2}], a: 1}',
+  'show {a: 1} == {b: 1}',
+  'show {} != []; show {} != null; show null == null',
+  'show [null, false, 0, "null"] |> join(",")',
+  'let original = {"__proto__": 17, constructor: "C"}; let next = original |> put("__proto__", 18); show [original, next, next.__proto__]',
+  'let d = {} |> put("toString", true) |> put("owner", null); show [d, has(d, "constructor"), has(d, "owner"), len(d)]',
+  'let d = {"🌕": 1, "\ue001": 2, "10": 3, "2": 4, "": 5}; show keys(d); show d',
+  'let inventory = ["pear", "lime", "pear"] |> fold({}, put(acc, it, if has(acc, it) then acc[it] + 1 else 1)); show inventory',
+  'record Empty(); let blanks: [Empty] = [Empty(), {}]; show blanks',
+  'record Player(hp: Number, name: Text); let team: [Player] = [Player(10, "Ada"), {name: "Bob", hp: 51}]; fn hit(p: Player, amt: Number) = put(p, "hp", p.hp - amt); show team |> map(hit(it, 5))',
+  'record Z(x: Number); record A(items: [Z], loaded: Bool); let r: A = A([Z(1), Z(2)], true); show r.items |> map(it.x)',
+  'record X(n: Null); let xs: [[X]] = [[X(null)], []]; show xs',
+  'fn length(a: List) = len(a); show [length([1, 2, 3]), length(1..10)]',
+  'fn valid(a, b: Number) = a + b; show 1..5 |> map(valid(index, it)) |> sum',
+  'let xs: [Number] = 1..20; let ys: List = xs; show [xs[2], ys[3]]',
+  'let xs: List = 1..3 |> map([it, it]); let ys: List = xs; show [xs[0], ys[2]]',
+  'let r: Record = {x: null}; let a: Null = r.x; show a',
+  'record Vec(x: Number, y: Number); show steps(1..3 |> map(Vec(it, index)) |> map(it.y))',
+  'fn record(a) = a + 1; show record(4)',
+  'fn reject(a: Bool) = 1 / 0; show reject(1)',
+  'fn typed(x: Text) = 1; show 1..4 |> map(typed(it)) |> sum',
+  'record P(x: Number); let p: P = {x: 1, y: 1}',
+  'record P(x: Number); let bad: [P] = [{x: 1}, {y: 2}]',
+  'record P(x: Number); show P("oops")',
+  'record P(x: Number); let bad: P = put(P(1), "x", false)',
+  'let xs: [[Number]] = [[1], [true]]',
+  'let a: Record = null',
+  'show if null then "ok" else "no"',
+  'show null + 1',
+  'show 1..12 |> map(it * null) |> sum',
+  'show {x: 1}.missing',
+  'show {}["quoted \\"key\\""]',
+  'show {}[0]',
+  'show put([], "key", true)',
+  'show has(3, 0)',
+  'show {x: 1 / 0, y: missing}',
+  'show {x: 1} |> put("y")',
+  'show 1..65 |> fold({}, {nested: acc})',
+  'show 1..65 |> fold(null, if it % 2 == 0 then {v: acc} else [acc])',
+  'show 1..20 |> fold({n: 1}, {a: acc, b: acc})',
+  'let xs = 1..2000; fn read(items: [Number]) = 1; show 1..1100 |> map(read(xs))',
+  'show 1..100 |> map({x: it, y: it * it}) |> keep(it.y < 20) |> map(it.x)',
+];
+
+test('records, typed fields, collections and null agree across JavaScript engines', () => {
+  const snapshot = (source, engine) => {
+    try { return run(source, { engine, trace: true }); }
+    catch (e) {
+      assert(e instanceof LanguageError);
+      return { message: e.message, line: e.line, column: e.column };
+    }
+  };
+  for (const source of dataCases) {
+    assert.deepEqual(snapshot(source, 'bytecode'), snapshot(source, 'tree'), source);
+  }
+  assert.deepEqual(run(dataCases[0]).output, ['{"a": 1, "b": [true, null], "empty": {}, "z": "last"}']);
+  assert.deepEqual(run(dataCases[9]).output, ['[{"owner": null, "toString": true}, false, true, 2]']);
+  assert.deepEqual(run(dataCases[11]).output, ['{"lime": 1, "pear": 2}']);
+  assert.throws(() => run('record Part(cost: Number); Part(false)'), /Expected Number for "cost"/);
+  assert.throws(() => run('let xs: [Text] = ["Tavi", 1]'), /Expected \[Text\]/);
+  assert.throws(() => run('let v: User = {}'), /Unknown type "User"/);
+  assert.throws(() => run('show {x: 2, "x": 1}'), /Duplicate field/);
+  assert.throws(() => run('record A(x: Text, x: Bool)'), /Duplicate parameter/);
+  assert.throws(() => run('record B(noType)'), /Expected a type annotation/);
+  assert.throws(() => run('record Text(x: Number)'), /already defined/);
+  assert.throws(() => run('show {"a": 2}["no"]'), /Missing field "no"/);
+  assert.throws(() => run('show {word: 2}[0]'), /Expected text/);
+  assert.throws(() => run('show if null then 1 else 0'), /Expected true or false/);
+  assert.throws(() => run('let x: ' + '['.repeat(65) + 'Text' + ']'.repeat(65) + ' = []'), /nested too deeply/);
+});
+
+test('host data is copied, bounded and safe for arbitrary record keys', () => {
+  const { createRuntime } = require('./tavi.cjs');
+  const rt = createRuntime();
+  const loc = { line: 7, column: 8 };
+  const host = JSON.parse('{"__proto__":null,"children":[{"name":"Kai"}]}');
+  const data = rt.fromJS(loc, host);
+  host.children[0].name = 'New';
+  assert.equal(Object.getPrototypeOf(data), null);
+  assert(Object.isFrozen(data));
+  assert.equal(data.__proto__, null);
+  assert.equal(data.children[0].name, 'Kai');
+  assert.equal(JSON.stringify(data), '{"__proto__":null,"children":[{"name":"Kai"}]}');
+  const cyclic = {}; cyclic.v = cyclic;
+  for (const value of [cyclic, new Date(), new Array(1), undefined, Infinity, 123n, 'a'.repeat(65537),
+    { get invalid() { throw new Error('Should never run.'); } }, Array(10001).fill(1)]) {
+    assert.throws(() => rt.fromJS(loc, value), e => e instanceof LanguageError && e.line === 7 && e.column === 8);
+  }
+});
+
+native('records, checks, null, dynamic keys and nested limits match native execution', t => {
+  compare(t, dataCases);
+});

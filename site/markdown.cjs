@@ -32,7 +32,7 @@ function highlight(raw, language) {
     if (/^["'`]/.test(word)) color = 'string';
     else if (/^(#|\/\/)/.test(word)) color = 'comment';
     else if (/^\d/.test(word)) color = 'number';
-    else if (/^(let|fn|show|if|then|else|true|false|and|or|not|const|return|for|throw|function|new|try|catch|\|>)$/.test(word)) color = 'keyword';
+    else if (/^(let|fn|record|show|if|then|else|true|false|null|and|or|not|const|return|for|throw|function|new|try|catch|\|>)$/.test(word)) color = 'keyword';
     else if (/^(it|index|acc)$/.test(word)) color = 'binding';
     else if (raw[pos] === '(' || raw.slice(0, match.index).endsWith('|> ')) color = 'function';
     html += color ? '<span class="tok-' + color + '">' + escape(word) + '</span>' : escape(word);

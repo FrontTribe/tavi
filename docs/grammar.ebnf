@@ -1,30 +1,45 @@
-(* Tavi 0.6.0. All targets accept the Tavi 0.1 source syntax.
+(* Tavi 0.7.0. The parser is shared by all three execution engines.
    Commas join terms, "|" chooses alternatives, [ ] is optional,
    { } repeats zero or more times, and ? ... ? describes a character class.
    Quoted terminals are literal and case-sensitive. Backslash is literal here. *)
 
+(* File loader only. Standalone expressions and the playground have no imports.
+   Imports occupy their own lines before the first declaration. *)
+file          = { importLine }, program ;
+importLine    = "import", string, [ ";" ], newline ;
+
 program       = { separator }, [ statement, { separators, statement }, { separator } ] ;
 separators    = separator, { separator } ;
 separator     = newline | ";" ;
-statement     = "let", name, "=", expression
+statement     = "let", name, [ ":", type ], "=", expression
               | "fn", name, "(", [ parameters ], ")", "=", expression
+              | "record", name, "(", [ declarations ], ")"
               | "show", expression
               | expression ;
-parameters    = name, { ",", name }, [ "," ] ;
+parameters    = parameter, { ",", parameter }, [ "," ] ;
+parameter     = name, [ ":", type ] ;
+declarations  = declaration, { ",", declaration }, [ "," ] ;
+declaration   = name, ":", type ;
+type          = name | "[", type, "]" ;
+(* A type name is Number, Text, Bool, Null, List, Record or a record
+   declared earlier in the program. "record" is contextual. *)
 
 (* The expression grammar describes token order. Apply the binding rules below
    when building the tree. A pipeline stage consumes a name and optional call
    arguments, so an operator after the stage acts on the result of the pipe. *)
 expression    = operand, { index | stage | binary, operand } ;
 operand       = { prefix }, primary ;
-primary       = number | string | "true" | "false"
+primary       = number | string | "true" | "false" | "null"
               | name, [ arguments ]
               | "[", [ expressions ], "]"
+              | "{", [ fields ], "}"
               | "(", expression, ")"
               | "if", expression, "then", expression, "else", expression ;
 arguments     = "(", [ expressions ], ")" ;
 expressions   = expression, { ",", expression }, [ "," ] ;
-index         = "[", expression, "]" ;
+fields        = field, { ",", field }, [ "," ] ;
+field         = ( name | string ), ":", expression ;
+index         = "[", expression, "]" | ".", name ;
 stage         = "|>", name, [ arguments ] ;
 prefix        = "-" | "not" ;
 binary        = "*" | "/" | "%" | "+" | "-" | ".."
@@ -32,7 +47,7 @@ binary        = "*" | "/" | "%" | "+" | "-" | ".."
 
 (* Binding power, strongest first. Binary operators at the same level
    associate to the left. Prefix operators nest from the right.
-   9   named calls, indexing
+   9   named calls, indexing, field access
    8   unary - and not
    7   * / %
    6   + -
@@ -50,7 +65,7 @@ name          = identifier - keyword ;
 identifier    = ( letter | "_" ), { letter | digit | "_" } ;
 letter        = ? ASCII A through Z or a through z ? ;
 keyword       = "let" | "fn" | "show" | "if" | "then" | "else"
-              | "true" | "false" | "and" | "or" | "not" ;
+              | "true" | "false" | "null" | "and" | "or" | "not" ;
 number        = ( digits, [ ".", digits ] | ".", digits ), [ exponent ] ;
 exponent      = ( "e" | "E" ), [ "+" | "-" ], digits ;
 digits        = digit, { digit } ;
@@ -64,7 +79,7 @@ comment       = "#", { ? any character except newline ? } ;
 newline       = ? LF after normalizing CRLF and CR to LF ? ;
 
 (* Outside strings, skip comments and whitespace other than newlines.
-   Ignore newlines inside parentheses and square brackets. Collapse runs of
+   Ignore newlines inside parentheses, brackets and braces. Collapse runs of
    newlines across blank or comment-only lines. A newline is also ignored
    where an expression must begin, after "|>", before a continuing "|>",
    and before an expected "then" or "else". Semicolons remain explicit

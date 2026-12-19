@@ -1,0 +1,3 @@
+record Item(name: Text, count: Number, cost: Number)
+fn subtotal(item: Item) = item.count * item.cost
+fn inventoryValue(stock: [Item]) = stock |> map(subtotal(it)) |> sum

@@ -1,6 +1,31 @@
-# Tavi 0.6.0 built-in functions
+# Tavi 0.7.0 built-in functions
 
-Tavi provides 24 built-ins. Use the exact number of arguments shown. A pipe supplies the first argument, so `take(scores, 3)` and `scores |> take(3)` are equivalent. The special form `steps` must wrap a pipeline. Inputs stay unchanged.
+Use the exact number of arguments shown. A pipe supplies the first argument, so `take(scores, 3)` and `scores |> take(3)` are equivalent. The special form `steps` must wrap a pipeline. Inputs stay unchanged.
+
+## Work with records and dictionaries
+
+Use a [record](reference.md#records-and-dictionaries) as a dictionary with text keys. To read a known field use `player.hp`. To compute a key use `player[key]`. Reading a missing field raises an error. Check for it with `has` first.
+
+| Call | Returns |
+| --- | --- |
+| `keys(record)` | A list of the record's keys sorted by UTF-16 code unit. |
+| `has(record, key)` | Whether the text key exists, even when its value is `null`. |
+| `put(record, key, value)` | A new record with the field added or replaced. |
+| `len(record)` | The number of fields. An empty record has length zero. |
+
+This example counts collected items. The first occurrence of a name sets its count to one.
+
+```tavi
+fn collect(counts, item) =
+  put(counts, item, if has(counts, item) then counts[item] + 1 else 1)
+let bag = ["pear", "lime", "pear"] |> fold({}, collect(acc, it))
+show keys(bag)
+show bag.pear
+```
+```text
+["lime", "pear"]
+2
+```
 
 ## Transform a list
 
@@ -51,7 +76,7 @@ Here `xs` is a list of any values and `numbers` is a list containing only number
 
 | Call | Returns |
 | --- | --- |
-| `len(x)` | A number counting list items or Unicode code points in a string. Both empty inputs give `0`. |
+| `len(x)` | The number of list items, record fields or Unicode code points in a string. Empty inputs give `0`. |
 | `take(xs, n)` | A list of the first `n` items, or all items if `n` exceeds the length. |
 | `drop(xs, n)` | The remaining list after skipping `n` items. Skipping the full length or more gives `[]`. |
 | `reverse(xs)` | A list with the items in reverse order. |
@@ -64,7 +89,7 @@ Here `xs` is a list of any values and `numbers` is a list containing only number
 
 | Call | Returns |
 | --- | --- |
-| `text(value)` | A string in the same format as `show`. Strings inside lists appear quoted and escaped. |
+| `text(value)` | A string in the same format as `show`. Strings inside lists and records appear quoted and escaped. |
 | `upper(s)` | The uppercase form of string `s`, using Unicode case conversion. |
 | `lower(s)` | The lowercase form of string `s`, using Unicode case conversion. |
 | `join(xs, separator)` | A string made by formatting each item as with `text` and inserting the separator string between items. An empty list gives `""`. |

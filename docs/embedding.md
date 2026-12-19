@@ -18,7 +18,7 @@ console.log(slow({ input: [120, 330, 300, 410, 195] }).value); // 2
 console.log(slow({ input: [] }).value); // 0
 ```
 
-Pass a finite number, boolean, string or list of supported values. Tavi copies the data on entry and charges it against the execution budget. Never splice unchecked text into a program. Keep names, rules and operators under application control.
+Pass plain JSON data. Tavi accepts finite numbers, booleans, strings, null, arrays and plain objects. It rejects missing array elements, cycles, getters on enumerable properties and custom object prototypes. A returned record has a null prototype, so use `Object.hasOwn(value, key)` for membership. Tavi copies the data on entry and charges it against the execution budget. Never splice unchecked text into a program. Keep names, rules and operators under application control.
 
 ### Try a live game
 

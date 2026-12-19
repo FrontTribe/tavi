@@ -9,7 +9,7 @@ function createBytecode({ createRuntime, arities, transforms }) {
     'JUMP', 'BRANCH_FALSE', 'AND', 'OR', 'BUILTIN', 'CHECK_FN', 'CALL', 'RETURN',
     'CHECK_LIST', 'ITERATE', 'NEXT', 'TRACE_IN', 'TRACE_OUT',
     'HISTORY', 'CAPTURE', 'END_HISTORY', 'DEFINE', 'STORE', 'SHOW', 'RESULT',
-    'ERROR', 'HALT'
+    'ERROR', 'HALT', 'RECORD', 'CHECK_TYPE'
   ];
   const op = Object.fromEntries(names.map((name, i) => [name, i]));
   const numericOps = new Map([
@@ -80,6 +80,21 @@ function createBytecode({ createRuntime, arities, transforms }) {
         case 'list':
           node.items.forEach(child);
           emit(op.LIST, node, node.items.length);
+          break;
+        case 'record':
+          node.items.forEach(child);
+          emit(op.RECORD, node, node.items.length, { keys: node.keys });
+          break;
+        case 'check':
+          if (node.checks) {
+            for (const { name, type, line, column } of node.checks) {
+              emit(op.CHECK_TYPE, { line, column }, ctx.locals.get(name), { name, type, param: true });
+            }
+            child(node.value);
+          } else {
+            child(node.value);
+            emit(op.CHECK_TYPE, node, 0, { name: node.name, type: node.type });
+          }
           break;
         case 'index':
           child(node.target);
@@ -201,7 +216,8 @@ function createBytecode({ createRuntime, arities, transforms }) {
     return {
       code: Uint32Array.from(words), costs: Uint16Array.from(costs), depths: Uint16Array.from(depths),
       sites, constants, functions, locals, lastKind: program.at(-1)?.kind,
-      inputSlot: external ? globals.get('input') : undefined
+      inputSlot: external ? globals.get('input') : undefined,
+      schemas: new Map(program.filter(s => s.schema).map(s => [s.name, s.schema]))
     };
   }
 
@@ -225,7 +241,7 @@ function createBytecode({ createRuntime, arities, transforms }) {
     const { trace: tracing = false } = options;
     const { code, costs, depths, sites, constants, functions, lastKind } = image;
     const { meter, fail, list, string, number, boolean, array, binaryValue,
-      builtin, lookup, show, record, finish, fromJS } = createRuntime();
+      dictionary, check, fromJS, builtin, lookup, show, record, finish } = createRuntime(image.schemas);
     const globals = [Math.PI], defined = [], frames = [], stack = [];
     if (image.inputSlot !== undefined && Object.hasOwn(options, 'input')) {
       globals[image.inputSlot] = fromJS({line:1, column:1}, options.input);
@@ -258,6 +274,16 @@ function createBytecode({ createRuntime, arities, transforms }) {
           stack[sp++] = list(sites[at], items);
           break;
         }
+        case op.RECORD: {
+          const items = stack.slice(sp - arg, sp);
+          sp -= arg;
+          stack[sp++] = dictionary(sites[at], sites[at].keys, items);
+          break;
+        }
+        case op.CHECK_TYPE:
+          site = sites[at];
+          check(site, stack[site.param ? fp + arg : sp - 1]);
+          break;
         case op.INDEX:
           y = stack[--sp];
           stack[sp-1] = lookup(sites[at], stack[sp-1], y);
@@ -298,7 +324,7 @@ function createBytecode({ createRuntime, arities, transforms }) {
           break;
         case op.BUILTIN:
           sp -= arg;
-          x = builtin(sites[at], stack[sp], stack[sp+1]);
+          x = builtin(sites[at], stack[sp], stack[sp+1], stack[sp+2]);
           stack[sp++] = x;
           break;
         case op.CHECK_FN:

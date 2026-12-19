@@ -123,6 +123,20 @@ function lower(program, input) {
   function append(body) { for (const line of body) lines.push(line); }
   const fail = (n, msg) => bind(`Err::<V, _>(err(${loc(n)}, ${quote(msg)}))?`);
 
+  const schemas = program.filter(stmt => stmt.schema).sort((a, b) => a.name < b.name ? -1 : 1);
+  if (schemas.length) {
+    emit('const SCHEMAS: Schemas = &[');
+    for (const stmt of schemas) {
+      const fields = stmt.schema.map(f => `(${quote(f.name)}, ${quote(f.type)})`).join(', ');
+      emit(`    (${quote(stmt.name)}, &[${fields}]),`);
+    }
+    emit('];');
+  }
+  function check(n, v) {
+    const data = box({ ...v, borrowed: true });
+    emit(`rt.check(${loc(n)}, &${data}, ${quote(n.type)}, ${quote(n.name)}, ${schemas.length ? 'SCHEMAS' : '&[]'})?;`);
+  }
+
   function expression(n, env, depth, history) {
     const p = loc(n);
     emit(`enter(rt, ${p}, base + ${depth})?;`);
@@ -130,6 +144,7 @@ function lower(program, input) {
     const child = a => expression(a, env, depth + 1);
     switch (n.kind) {
       case 'literal':
+        if (n.value === null) return bind('V::Null');
         if (typeof n.value === 'string') return bind(`rt.string(${p}, ${quote(n.value)}.to_owned())?`);
         if (n === parameter?.value) return bind(`checked(${p}, input)?`, 'number');
         return bind(String(n.value) + (typeof n.value === 'number' ? 'f64' : ''), typeof n.value);
@@ -148,6 +163,19 @@ function lower(program, input) {
         if (def?.stmt.kind !== 'let') return fail(n, msg);
         emit(`if until <= ${def.index} { return Err(err(${p}, ${quote(msg)})); }`);
         return bind(`globals[${def.slot}].clone()`);
+      }
+      case 'record': {
+        const fields = n.items.map((item, i) => `(${quote(n.keys[i])}.to_owned(), ${box(child(item))})`);
+        return bind(`rt.dictionary(${p}, BTreeMap::from([${fields.join(', ')}]))?`);
+      }
+      case 'check': {
+        if (n.checks) {
+          for (const param of n.checks) check(param, env.get(param.name));
+          return child(n.value);
+        }
+        const result = child(n.value);
+        check(n, result);
+        return result;
       }
       case 'list': {
         // Keep large literal arrays in read-only data. Expanding one Rust
@@ -281,6 +309,7 @@ function lower(program, input) {
     }
 
     const [a, b] = values;
+    if (name === 'put') return bind(`rt.put(${p}, &${box(a)}, &${box(b)}, ${box(values[2])})?`);
     if (math.has(name) && a.kind === 'number') {
       const code = name === 'round' ? `js_round(${a.code})` : `${a.code}.${name}()`;
       return bind(`checked(${p}, ${code})?`, 'number');

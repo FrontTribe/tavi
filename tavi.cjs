@@ -1,6 +1,6 @@
 'use strict';
 
-// Tavi 0.6.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.7.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -11,7 +11,8 @@ class LanguageError extends Error {
 }
 
 // Shared language tables are never mutated by a program.
-const keywords = new Set(["let", "fn", "show", "if", "then", "else", "true", "false", "and", "or", "not"]);
+const keywords = new Set(["let", "fn", "show", "if", "then", "else", "true", "false", "null", "and", "or", "not"]);
+const valueTypes = new Set(['Number', 'Text', 'Bool', 'Null', 'Record', 'List']);
 const precedence = {
   "|>": 1, or: 2, and: 3,
   "==": 4, "!=": 4, "<": 4, "<=": 4, ">": 4, ">=": 4,
@@ -22,6 +23,7 @@ const arities = new Map([
   ['len', 1], ['sum', 1], ['min', 1], ['max', 1], ['reverse', 1], ['sort', 1],
   ['join', 2], ['take', 2], ['drop', 2], ['text', 1], ['upper', 1], ['lower', 1],
   ['map', 2], ['keep', 2], ['fold', 3], ['scan', 3], ['steps', 1],
+  ['keys', 1], ['has', 2], ['put', 3],
   ...Array.from(math.keys(), k => [k, 1])
 ]);
 const transforms = new Set(['map', 'keep', 'fold', 'scan']);
@@ -82,9 +84,9 @@ function lex(text) {
     } else if (pairs.has(c + text[pos])) {
       const op = c + text[pos++];
       emit(op, op, offset);
-    } else if ("()[],;=+-*/%<>".includes(c)) {
-      if (c === "(" || c === "[") depth++;
-      if (c === ")" || c === "]") depth = Math.max(0, depth - 1);
+    } else if ("()[]{},;=+-*/%<>:.".includes(c)) {
+      if ("([{".includes(c)) depth++;
+      if (")]}".includes(c)) depth = Math.max(0, depth - 1);
       emit(c, c, offset);
     } else {
       fail(c === "|" ? "Use |> to start a pipeline stage." : "Unexpected character " + JSON.stringify(c) + ".", offset);
@@ -97,6 +99,7 @@ function lex(text) {
 function parse(source) {
   source = source.replace(/\r\n?/g, "\n");
   const tokens = lex(source);
+  const knownTypes = new Set(valueTypes);
   let pos = 0, nesting = 0;
   const peek = () => tokens[pos];
   const at = type => peek().type === type;
@@ -121,6 +124,7 @@ function parse(source) {
   function primary() {
     const start = peek();
     if (match("literal")) return node("literal", start, { value: start.value });
+    if (match("null")) return node("literal", start, { value: null });
     if (match("true") || match("false")) return node("literal", start, { value: start.type === "true" });
     if (match("name")) {
       const name = start.value;
@@ -128,6 +132,20 @@ function parse(source) {
       return node("name", start, { name });
     }
     if (match("[")) return node("list", start, { items: commaList("]", expression) });
+    if (match("{")) {
+      const seen = new Set();
+      const items = commaList("}", () => {
+        const key = peek();
+        if (!match("name") && !(typeof key.value === "string" && match("literal"))) {
+          fail("Expected a field name or quoted key.");
+        }
+        if (seen.has(key.value)) fail("Duplicate field " + JSON.stringify(key.value) + ".", key);
+        seen.add(key.value);
+        expect(":");
+        return expression();
+      });
+      return node("record", start, { keys: [...seen], items });
+    }
     if (match("(")) {
       const result = expression();
       expect(")");
@@ -152,6 +170,11 @@ function parse(source) {
     while (true) {
       if (at("newline") && tokens[pos + 1].type === "|>") pos++;
       const op = peek();
+      if (match(".")) {
+        const field = expect("name", "Expected a field name after '.'.");
+        left = node("index", op, { target: left, index: node("literal", field, { value: field.value }) });
+        continue;
+      }
       if (match("[")) {
         const index = expression();
         expect("]");
@@ -176,25 +199,59 @@ function parse(source) {
     nesting--;
     return left;
   }
+  function annotation(depth = 0) {
+    if (match("[")) {
+      if (depth >= 64) fail("Type annotation is nested too deeply.");
+      const type = annotation(depth + 1);
+      expect("]");
+      return "[" + type + "]";
+    }
+    const type = expect("name", "Expected a type name.");
+    if (!knownTypes.has(type.value)) fail('Unknown type "' + type.value + '".', type);
+    return type.value;
+  }
   function statement() {
     const start = peek();
     if (match("let")) {
-      const name = expect("name", "Expected a variable name after 'let'.").value;
+      const binding = expect("name", "Expected a variable name after 'let'.");
+      const name = binding.value;
+      const type = match(":") && annotation();
       expect("=", "Expected '=' after the variable name.");
-      return node("let", start, { name, value: expression() });
+      const value = expression();
+      return node("let", start, { name, value: type ? node("check", binding, { name, type, value }) : value });
     }
-    if (match("fn")) {
-      const name = expect("name", "Expected a function name after 'fn'.").value;
+    // Keep 'record' usable as an identifier in existing source.
+    const shape = at("name") && start.value === "record" && tokens[pos + 1].type === "name";
+    if (shape || match("fn")) {
+      if (shape) pos++;
+      const symbol = expect("name", "Expected a function name after 'fn'.");
+      const name = symbol.value;
+      if (shape && knownTypes.has(name)) fail('Type "' + name + '" is already defined.', symbol);
       expect("(");
-      const seen = new Set();
+      const seen = new Set(), checks = [], fields = [];
       const params = commaList(")", () => {
         const param = expect("name", "Expected a parameter name.");
         if (seen.has(param.value)) fail("Duplicate parameter '" + param.value + "'.", param);
         seen.add(param.value);
+        if (shape) fields.push(node("name", param, { name: param.value }));
+        if (match(":")) checks.push({
+          line: param.line, column: param.column, name: param.value, type: annotation()
+        });
+        else if (shape) fail("Expected a type annotation for the field.");
         return param.value;
       });
-      expect("=", "Expected '=' before the function body.");
-      return node("fn", start, { name, params, body: expression() });
+      let value;
+      if (shape) {
+        knownTypes.add(name);
+        value = node("record", start, { keys: params, items: fields });
+      } else {
+        expect("=", "Expected '=' before the function body.");
+        value = expression();
+      }
+      const body = checks.length ? node("check", start, { checks, value }) : value;
+      const stmt = node("fn", start, { name, params, body });
+      if (shape) stmt.schema = checks.map(({ name, type }) => ({ name, type }));
+      return stmt;
     }
     if (match("show")) return node("show", start, { value: expression() });
     return node("expr", start, { value: expression() });
@@ -210,9 +267,16 @@ function parse(source) {
   return statements;
 }
 
-// Values are finite numbers, booleans, strings, and immutable lists.
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+const sortedKeys = value => Object.keys(value).sort();
+
+// Sort record keys in UTF-16 order, including keys that look like integers.
 function format(value, nested = false) {
   if (Array.isArray(value)) return '[' + value.map(v => format(v, true)).join(', ') + ']';
+  if (isRecord(value)) return '{' + sortedKeys(value).map(k =>
+    JSON.stringify(k) + ': ' + format(value[k], true)).join(', ') + '}';
   if (nested && typeof value === 'string') return JSON.stringify(value);
   return String(value);
 }
@@ -245,7 +309,7 @@ function run(source, options) {
   return prepare(source, options)(options);
 }
 
-function createRuntime() {
+function createRuntime(schemas = new Map()) {
   const fail = (node, message) => { throw new LanguageError(message, node.line, node.column); };
   const output = [], shown = [], trace = [];
   let traceTruncated = false, outputSize = 0;
@@ -267,6 +331,11 @@ function createRuntime() {
     return { output, shown, value, lastKind, trace, traceTruncated };
   }
   function lookup(node, target, key) {
+    if (isRecord(target)) {
+      text(node, key);
+      if (!Object.hasOwn(target, key)) fail(node, 'Missing field ' + JSON.stringify(key) + '.');
+      return target[key];
+    }
     const index = integer(node, key);
     if (typeof target === 'string') {
       spend(node, target.length);
@@ -284,19 +353,79 @@ function createRuntime() {
     if (meter.left < 0) fail(node, 'Execution limit reached. Try a smaller input.');
   }
   function size(v) {
-    return Array.isArray(v) ? sizes.get(v).size : typeof v === 'string' ? v.length + 1 : 1;
+    return sizes.has(v) ? sizes.get(v).size : typeof v === 'string' ? v.length + 1 : 1;
   }
   function list(node, items) {
     if (items.length > 10000) fail(node, 'A list can have at most 10,000 items.');
     let total = 1, height = 1;
     for (const item of items) {
       total += size(item);
-      if (Array.isArray(item)) height = Math.max(height, sizes.get(item).height + 1);
+      if (sizes.has(item)) height = Math.max(height, sizes.get(item).height + 1);
     }
     if (total > 100000 || height > 64) fail(node, 'This list is too large or deeply nested.');
     spend(node, total);
     sizes.set(items, { size: total, height });
     return items;
+  }
+  function dictionary(node, keys, values) {
+    if (keys.length > 10000) fail(node, 'A record can have at most 10,000 fields.');
+    const result = Object.create(null);
+    let total = 1, height = 1;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i], item = values[i];
+      if (key.length > 65536) fail(node, 'Text exceeds 65,536 characters.');
+      total += key.length + 1 + size(item);
+      if (sizes.has(item)) height = Math.max(height, sizes.get(item).height + 1);
+      result[key] = item;
+    }
+    if (total > 100000 || height > 64) fail(node, 'This record is too large or deeply nested.');
+    spend(node, total);
+    sizes.set(result, { size: total, height });
+    return Object.freeze(result);
+  }
+  function matches(value, type) {
+    if (type[0] === '[') return Array.isArray(value) && value.every(v => matches(v, type.slice(1, -1)));
+    switch (type) {
+      case 'Number': return typeof value === 'number';
+      case 'Text': return typeof value === 'string';
+      case 'Bool': return typeof value === 'boolean';
+      case 'Null': return value === null;
+      case 'List': return Array.isArray(value);
+      case 'Record': return isRecord(value);
+    }
+    const fields = schemas.get(type);
+    return isRecord(value) && fields && Object.keys(value).length === fields.length &&
+      fields.every(field => Object.hasOwn(value, field.name) && matches(value[field.name], field.type));
+  }
+  function check(node, value) {
+    spend(node, size(value));
+    if (!matches(value, node.type)) fail(node, 'Expected ' + node.type + ' for "' + node.name + '".');
+    return value;
+  }
+  // Copy host data into this runtime. Reject getters, custom instances,
+  // undefined and array holes. Cycles encounter the depth limit.
+  function fromJS(node, value, depth = 0) {
+    spend(node);
+    if (value === null || typeof value === 'boolean') return value;
+    if (typeof value === 'number') return number(node, value);
+    if (typeof value === 'string') return string(node, value);
+    const invalid = () => fail(node, 'Expected plain JSON data.');
+    if (typeof value !== 'object') return invalid();
+    if (depth >= 64) fail(node, 'Input data is nested too deeply.');
+    const read = key => {
+      const field = Object.getOwnPropertyDescriptor(value, key);
+      if (!field || !Object.hasOwn(field, 'value')) return invalid();
+      return fromJS(node, field.value, depth + 1);
+    };
+    if (Array.isArray(value)) {
+      if (value.length > 10000) fail(node, 'A list can have at most 10,000 items.');
+      return Object.freeze(list(node, Array.from({ length: value.length }, (_, i) => read(i))));
+    }
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== null && proto !== Object.prototype) return invalid();
+    const keys = Object.keys(value);
+    if (keys.length > 10000) fail(node, 'A record can have at most 10,000 fields.');
+    return dictionary(node, keys, keys.map(read));
   }
   function string(node, s) {
     if (s.length > 65536) fail(node, 'Text exceeds 65,536 characters.');
@@ -326,6 +455,11 @@ function createRuntime() {
   }
   function equal(a, b) {
     if (a === b) return true;
+    if (isRecord(a) && isRecord(b)) {
+      const keys = Object.keys(a);
+      return keys.length === Object.keys(b).length &&
+        keys.every(k => Object.hasOwn(b, k) && equal(a[k], b[k]));
+    }
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
       a.every((v, i) => equal(v, b[i]));
   }
@@ -359,12 +493,22 @@ function createRuntime() {
     }
   }
 
-  function builtin(node, a, b) {
+  function builtin(node, a, b, c) {
     const { name } = node;
     if (math.has(name)) return number(node, math.get(name)(number(node, a)));
     if (name === 'text') return string(node, format(a));
     if (name === 'upper') return string(node, text(node, a).toUpperCase());
     if (name === 'lower') return string(node, text(node, a).toLowerCase());
+    if (name === 'keys' || name === 'has' || name === 'put' || (name === 'len' && isRecord(a))) {
+      if (!isRecord(a)) fail(node, 'Expected a record.');
+      if (name === 'has') return Object.hasOwn(a, text(node, b));
+      if (name === 'keys') return list(node, sortedKeys(a));
+      const keys = Object.keys(a);
+      if (name === 'len') { spend(node, keys.length); return keys.length; }
+      text(node, b);
+      if (!Object.hasOwn(a, b)) keys.push(b);
+      return dictionary(node, keys, keys.map(k => k === b ? c : a[k]));
+    }
     if (name === 'len' && typeof a === 'string') {
       spend(node, a.length);
       return Array.from(a).length;
@@ -396,17 +540,8 @@ function createRuntime() {
     }
   }
 
-  function fromJS(node, value, depth = 0) {
-    spend(node);
-    if (typeof value === 'string') return string(node, value);
-    if (typeof value === 'number') return number(node, value);
-    if (typeof value === 'boolean') return value;
-    if (!Array.isArray(value)) fail(node, 'Expected a Tavi input value.');
-    if (depth >= 64 || value.length > 10000) fail(node, 'Input list is too large or deeply nested.');
-    return list(node, Array.from(value, item => fromJS(node, item, depth + 1)));
-  }
   return {
-    meter, fail, spend, list, string, number, boolean, array, fromJS,
+    meter, fail, spend, list, dictionary, check, fromJS, string, number, boolean, array,
     binaryValue, builtin, lookup, show, record, finish
   };
 }
@@ -414,9 +549,9 @@ function createRuntime() {
 function evaluateProgram(program, options) {
   const { trace: tracing = false } = options;
   const {
-    fail, spend, list, string, number, boolean, array, fromJS,
+    fail, spend, list, dictionary, check, fromJS, string, number, boolean, array,
     binaryValue, builtin, lookup, show, record, finish
-  } = createRuntime();
+  } = createRuntime(new Map(program.filter(s => s.schema).map(s => [s.name, s.schema])));
   const globals = new Map([['pi', Math.PI]]);
   if (Object.hasOwn(options, 'input') && !program.some(s => s.name === 'input')) {
     globals.set('input', fromJS({line:1, column:1}, options.input));
@@ -499,6 +634,12 @@ function evaluateProgram(program, options) {
           fail(node, 'Unknown name "' + node.name + '".');
           break;
         case 'list': return list(node, node.items.map(item => evaluate(item, env)));
+        case 'record': return dictionary(node, node.keys, node.items.map(item => evaluate(item, env)));
+        case 'check': {
+          if (!node.checks) return check(node, evaluate(node.value, env));
+          for (const param of node.checks) check(param, env.get(param.name));
+          return evaluate(node.value, env);
+        }
         case 'index': {
           return lookup(node, evaluate(node.target, env), evaluate(node.index, env));
         }
@@ -546,11 +687,11 @@ function evaluateProgram(program, options) {
 if (typeof module !== 'undefined') {
   // Plain data for editors, language tools and the generated reference.
   const language = {
-    extension: '.tavi', keywords: [...keywords], constants: { pi: Math.PI },
+    extension: '.tavi', keywords: [...keywords], types: [...valueTypes], constants: { pi: Math.PI },
     binaryPrecedence: { ...precedence }, unaryPrecedence: { '-': 8, not: 8 },
     builtins: Object.fromEntries([...arities].map(([name, arity]) => [name, {
       arity, argumentMode: transforms.has(name) ? 'per-item' : name === 'steps' ? 'pipeline' : 'values'
     }]))
   };
-  module.exports = { run, prepare, compile, format, LanguageError, language, syntaxTree };
+  module.exports = { run, prepare, compile, format, LanguageError, language, syntaxTree, createRuntime };
 }

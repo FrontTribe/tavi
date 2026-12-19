@@ -40,3 +40,14 @@ test('bytecode reproduces a complete deterministic flight against the tree engin
   assert.equal(state[2],0);
   assert(state[3]>0);
 });
+
+for (const engine of ['tree', 'bytecode']) {
+  test(engine + ' validates structured host inputs before using them', () => {
+    const score = prepare('record Player(hp: Number)\nlet roster: [Player] = input.players\nshow roster |> map(it.hp) |> sum', {engine});
+    const input = {players:[{hp:10},{hp:4}]};
+    assert.deepEqual(score({input}).output, ['14']);
+    input.players.push({hp:'9'});
+    assert.throws(() => score({input}), /Expected \[Player\] for "roster"/);
+    assert.deepEqual(run('show input',{engine,input:null}).output,['null']);
+  });
+}
