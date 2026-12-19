@@ -19,7 +19,8 @@ The tree interpreter remains the default. Run `node cli.cjs --engine bytecode --
 | [tavi.cjs](tavi.cjs) | Language runtime, engine selection and metadata tables |
 | [bytecode.cjs](bytecode.cjs) | Compiler, virtual machine and disassembler |
 | [native.cjs](native.cjs) | Rust source generation and native build driver |
-| [Native compiler helpers](native/) | Integer and text pipeline optimizations and their runtime support |
+| [native/fusion.cjs](native/fusion.cjs) and [native/linear.cjs](native/linear.cjs) | Checks for exact integer calculations, loop fusion, sums of regular sequences and grouped remainders |
+| [native/strings.cjs](native/strings.cjs) and [native/strings.rs](native/strings.rs) | Text formatting and joins over integer ranges |
 | [native/runtime.rs](native/runtime.rs) and [native/numeric.rs](native/numeric.rs) | Runtime checks, values and numeric pipeline operations |
 | [cli.cjs](cli.cjs) | File runner, build command, prompt, tracing, disassembly and diagnostics |
 | [web/](web/) | Source template, CSS and browser controls |
@@ -40,7 +41,7 @@ The tree interpreter remains the default. Run `node cli.cjs --engine bytecode --
 
 ## Check an optimization
 
-Start with a small program and its expected result. For [native pipelines](docs/native.md#how-native-pipelines-run), inspect the generated Rust with `--emit-rust` and test both the optimized code and its fallback. Exercise descending ranges, an empty filter result, numeric boundaries and `steps`. Include a case where moving an operation across stages could change which error appears first.
+Start with a small program and its expected result. For [native pipelines](docs/native.md#how-native-pipelines-run), [compare the same script on all three targets](docs/native.md#check-an-optimized-calculation), inspect the generated Rust with `--emit-rust` and test both the optimized code and its fallback. Exercise descending ranges, an empty filter result, numeric boundaries and `steps`. Include a case where moving an operation across stages could change which error appears first.
 
 Compare the previous and current builds on the same machine and inputs. Describe the workload, compiler options, tool versions, warm-up, sampling method and output checks. Separate parsing, compilation, startup, execution and host I/O. Report regressions alongside improvements and note any tradeoffs in memory use, diagnostics or tracing.
 

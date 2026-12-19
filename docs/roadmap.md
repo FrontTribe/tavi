@@ -1,6 +1,6 @@
 # Tavi design goals
 
-[Tavi 0.4.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. WebAssembly and direct host bindings remain proposals. The sections below describe how to evaluate future changes.
+[Tavi 0.5.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. WebAssembly and direct host bindings remain proposals. The sections below describe how to evaluate future changes.
 
 ## 1. Make programs easy to read and repair
 
@@ -19,12 +19,14 @@ Applications can already reuse an expression tree with `prepare(source)` or a co
 
 Use equivalent optimized Rust programs as a performance target. Compare the same input and observable result, disclose which work is timed, and include both typical and slow batches. Report memory use and startup separately when measured. Avoid a single speed claim across different workloads.
 
+Measure game and application logic separately from short arithmetic examples. For a game replay, check the exact state at each checkpoint and the drawing order of visible actors. For an application, check transaction balances and latency percentiles. Include input generation and result formatting consistently across implementations. Measure rendering, network requests and storage separately before drawing conclusions about an entire product.
+
 ## 3. Prove the same core works in different products
 
 | Scenario | Working rule today | Proposed next test |
 | --- | --- | --- |
-| App analytics | Count screen loads above a threshold | Pass structured records through a typed host API and check invalid input. |
-| Game simulation | Accumulate XP or clamp health after a hit | Run a fixed sequence of updates with a host clock, then verify deterministic replay and measure the update budget. |
+| Application rules | [Calculate daily usage charges](getting-started.md#calculate-usage-charges) or count slow screen loads | Pass structured records through a typed host API and check invalid input. |
+| Game simulation | Accumulate XP or [replay a stamina meter](getting-started.md#replay-a-stamina-meter) | Run a fixed sequence of updates with a host clock, then verify deterministic replay and measure the update budget. |
 | Data tools | Filter and transform bounded lists | Compare a streaming operation with its eager equivalent, including early errors. |
 
 A narrow host API for validated inputs would let applications reuse prepared code with changing data. File access, networking and rendering need explicit capabilities and error handling. Keep those decisions visible to the embedding application.

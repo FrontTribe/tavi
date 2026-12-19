@@ -67,7 +67,7 @@ The compiler turns the parsed expressions into Rust functions, branches and loop
 
 ## How native pipelines run
 
-Tavi 0.4 can combine several stages into one loop, a technique called **loop fusion**. For some regular sequences, it can also compute a total using a formula. These optimizations run automatically when you build a script. Rebuild an older executable to use them.
+The native compiler can combine several stages into one loop, a technique called **loop fusion**. For some regular sequences, it can also compute a total using a formula. These optimizations run automatically when you build a script. Rebuild an older executable to use them.
 
 ### Sum a regular sequence
 
@@ -95,11 +95,67 @@ To inspect this example, run the following command and search `squares.rs` for `
 node cli.cjs build examples/squares.tavi --emit-rust -o ./squares.rs
 ```
 
+### Total rewards up to a cap
+
+Suppose a game awards 12 coins for the first wave and two more for each successive wave, up to 20 coins per wave.
+
+```tavi
+fn reward(wave) = if wave <= 5 then wave * 2 + 10 else 20
+let waves = 5
+show 1..waves |> map(reward(it)) |> sum
+```
+```text
+80
+```
+
+The rewards are 12, 14, 16, 18 and 20. They increase by a fixed amount, so their total is the number of waves times the average of the first and last rewards. Here that gives `5 * (12 + 20) / 2`.
+
+Tavi 0.5 can recognize this pattern through a function and a conditional. In the generated Rust, `// Affine prefix sum` marks the formula and its checks. Change `waves` to `6`. The sixth wave pays 20 again, so the formula no longer applies. The generated loop follows the rule for each wave and prints `100`.
+
 ### Combine stages in a loop
 
 Other range pipelines can use a single loop with a running total or count. The compiler recognizes selected combinations of `keep`, `map` and additive `scan` stages followed by `sum` or `len`. It can use integer arithmetic when the result is exact under Tavi's [number rules](reference.md#values-and-type-rules).
 
 The compiler looks for a complete pipeline on the right of a `let`, after `show` or as a standalone expression. It checks bounds for intermediate calculations and partial sums. It can use 32-bit integers for small values and wider integers for larger values or running totals. A fractional result or a potentially unsafe sum keeps the normal checked calculation.
+
+Tavi 0.5 can also write mapped integers directly into the result list, including when a `scan` or `fold` consumes it. For some calculations of the form `floor(it * 7 / 11)`, it can replace division with a multiplication and a shift. This requires proof that the calculation gives the same integer at every possible input, including at the rounding boundaries.
+
+### Track several values per turn
+
+This script records the player's current score and best score together. Each turn produces a new pair.
+
+```tavi
+fn record(best, score) = [score, max([best, score])]
+let history = [5, -2, 4, -1]
+  |> scan([0, 0], record(acc[1], acc[0] + it))
+show history
+show history |> map(it[1])
+```
+```text
+[[5, 5], [3, 5], [7, 7], [6, 7]]
+[5, 5, 7, 7]
+```
+
+For rows of one to eight numbers, the compiler can store the values side by side and keep the same representation across short function calls. If the number or type of fields changes, Tavi can switch to general lists. You can still index, display and reuse the original values. A read such as `history[2]` can borrow the list, while `sort` and `reverse` preserve the original order in the named input.
+
+### Count landings on a circular track
+
+A token starts on tile 0 and moves 23 tiles per turn around a track numbered 0 through 100. How often does it land on tiles 0 through 9 in the first 99 turns?
+
+```tavi
+let turns = 99
+show 1..turns
+  |> map(it * 23 % 101)
+  |> keep(it < 10)
+  |> len
+```
+```text
+9
+```
+
+The remainder operator `%` wraps the position around the track. Each position depends only on the turn number. For calculations like this, Tavi 0.5 can process the remainders in groups. Here the generated loop handles three groups of 32 turns and then the remaining three turns individually. Look for `// Modular induction variables` in the emitted Rust.
+
+The positions repeat after 101 turns. Suppose the tile number is the reward, and you want to add the running scores across many turns. For a repeating reward sequence followed by an additive `scan`, Tavi can calculate the running scores for one cycle starting at zero. It then adds the score at the start of each cycle to those values. Any remaining turns run individually. Later stages still see the original turn index.
 
 ### Select part of a sorted range
 
@@ -118,6 +174,8 @@ show 1..13
 ```
 
 The highest score, 6, appears twice. Both copies count toward the top three, so the total is `6 + 6 + 5`. Returning the scores themselves or inspecting the stages with `steps` still gives the full ordering required by the script.
+
+Here the first seven turns visit each score exactly once. Tavi can add one occurrence to every score in a single step and count only the six remaining turns individually. This shortcut requires a complete cycle that visits every score. For example, a stride of 2 around a track of 6 tiles visits only three tiles, so the compiler keeps the ordinary counting loop.
 
 ### Format and join labels
 
@@ -144,6 +202,25 @@ show steps(1..4 |> keep(it % 2 == 0) |> map(it * it) |> sum)
 ```text
 [[1, 2, 3, 4], [2, 4], [4, 16], 20]
 ```
+
+## Check an optimized calculation
+
+Use the tree interpreter as a reference. It evaluates each stage separately. The following commands run the same script three ways and compare the printed results. They use a fresh directory so each build has an unused output path.
+
+```sh
+check=$(mktemp -d) &&
+  node cli.cjs --engine tree examples/squares.tavi > "$check/tree.txt" &&
+  node cli.cjs --engine bytecode examples/squares.tavi > "$check/bytecode.txt" &&
+  node cli.cjs build examples/squares.tavi -o "$check/squares" &&
+  "$check/squares" > "$check/native.txt" &&
+  diff -u "$check/tree.txt" "$check/bytecode.txt" &&
+  diff -u "$check/tree.txt" "$check/native.txt" &&
+  cat "$check/native.txt"
+```
+
+Both comparisons should be silent and the final command should print `220`. To inspect which optimizations the compiler generated, [emit the Rust source](#inspect-the-generated-rust). A comment marking an optimization shows that the compiler included it. A runtime check can still choose the fallback.
+
+For your own rule, repeat the comparison with inputs on either side of each threshold. If a result differs, use `--trace` on the tree engine to locate the first unexpected value. Adding `steps` can help explain that value, but it also asks the compiler to keep the intermediate results. Recheck the original script after debugging.
 
 ## Build from Node.js
 
@@ -173,7 +250,7 @@ A successful build checks syntax. An expression such as `show 1 / 0` can still f
 
 ## Compatibility and safety
 
-Native compilation is experimental in Tavi 0.4.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
+Native compilation is experimental in Tavi 0.5.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
 
 Only compile and run scripts you trust. The [language limits](reference.md#errors-and-limits) bound evaluation work. They do not sandbox the compiler, limit its memory use or impose a deadline. Generated source and executables can contain data from the original script.
 

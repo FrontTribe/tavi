@@ -1,10 +1,10 @@
-# Tavi 0.4.0 for coding agents
+# Tavi 0.5.0 for coding agents
 
 Tavi is an expression language. Generate plain UTF-8 `.tavi` source. The 0.1 syntax still works. A script prints only through `show`. Run with `node cli.cjs file.tavi`, or add `--trace` to see intermediate values on stderr. Errors include a one-based line and column.
 
 The default engine is `tree`. Use `--engine bytecode` to run the same source on the virtual machine. Use `--disassemble` for an instruction listing without execution. Both engines support tracing. See the [bytecode guide](bytecode.md).
 
-For a standalone executable, use `node cli.cjs build file.tavi -o ./app` with Rust installed and a fresh output path. Use `--emit-rust` with `-o ./app.rs` to inspect generated source. The [native compiler](native.md) is experimental. Only build trusted programs. It [optimizes eligible pipelines](native.md#how-native-pipelines-run) automatically. Write ordinary Tavi and use `steps` when you need intermediate values.
+For a standalone executable, use `node cli.cjs build file.tavi -o ./app` with Rust installed and a fresh output path. Use `--emit-rust` with `-o ./app.rs` to inspect generated source. The [native compiler](native.md) is experimental and [optimizes eligible pipelines](native.md#how-native-pipelines-run) automatically. Only build trusted programs. Write ordinary Tavi and use `steps` when you need intermediate values. [Compare the original script with the tree engine](native.md#check-an-optimized-calculation) before distributing a build.
 
 ## Syntax in one program
 

@@ -10,6 +10,17 @@ const fuseIntegers = require('./native/fusion.cjs');
 const fuseStrings = require('./native/strings.cjs');
 const RUST_FLAGS = Object.freeze(['--edition=2021', '-C', 'opt-level=3', '-C', 'codegen-units=1']);
 const types = { number: 'f64', boolean: 'bool', numbers: 'Vec<f64>', value: 'V' };
+// Static shapes are internal to code generation. A different branch or
+// accumulator shape always falls back to the ordinary dynamic value.
+for (let width = 1; width <= 8; width++) {
+  types['row' + width] = `[f64; ${width}]`;
+  types['rows' + width] = `Vec<[f64; ${width}]>`;
+}
+const isRow = kind => /^row[1-8]$/.test(kind);
+const isRows = kind => /^rows[1-8]$/.test(kind);
+const flat = kind => kind === 'numbers' || isRow(kind);
+const ownedCode = v => v.borrowed ? `${v.code}.clone()` : v.code;
+const vector = v => isRow(v.kind) ? `${v.code}.to_vec()` : ownedCode(v);
 const loc = n => `(${n.line}, ${n.column})`;
 const arithmetic = new Set(['+', '-', '*', '/', '%']);
 const math = new Set(['sqrt', 'abs', 'floor', 'ceil', 'round', 'sin', 'cos']);
@@ -29,7 +40,8 @@ function quote(text) {
 function box(v) {
   if (v.kind === 'number') return `V::Num(${v.code})`;
   if (v.kind === 'boolean') return `V::Bool(${v.code})`;
-  if (v.kind === 'numbers') return `rt.pack(${v.code})`;
+  if (flat(v.kind)) return `rt.pack(${vector(v)})`;
+  if (isRows(v.kind)) return `pack_rows(rt, &${v.code})`;
   return v.code;
 }
 
@@ -37,8 +49,7 @@ function condition(v, p) {
   return v.kind === 'boolean' ? v.code : `${box(v)}.boolean(${p})?`;
 }
 
-// Cap automatic inlining to one small function per call site. Recursion and
-// other calls go through ordinary generated Rust functions.
+// Small scalar expressions also qualify for inlining inside helper functions.
 function small(node, budget = { left: 24 }) {
   if (!--budget.left) return false;
   switch (node.kind) {
@@ -55,10 +66,30 @@ function small(node, budget = { left: 24 }) {
 function lower(program, input) {
   const builtins = new Map(Object.entries(language.builtins));
   const declarations = new Map();
+  const globalsRead = new Set();
+  const scope = new Map();
+  const expanding = new Set();
+  let expansionBudget = 0;
+  // Only materialize a boxed global when a separately emitted function can
+  // read it. Local parameters that share a global name are harmless here.
+  function inspect(root, readNames) {
+    let size = 0;
+    const pending = [root];
+    while (pending.length) {
+      const node = pending.pop();
+      if (readNames && node.kind === 'name') globalsRead.add(node.name);
+      if (node.kind) size++;
+      for (const child of Object.values(node)) {
+        if (child && typeof child === 'object') pending.push(child);
+      }
+    }
+    return size;
+  }
   let slots = 0;
   program.forEach((stmt, i) => {
     if (!stmt.name || stmt.name === 'pi' || builtins.has(stmt.name) || declarations.has(stmt.name)) return;
-    declarations.set(stmt.name, { stmt, index: i, slot: stmt.kind === 'let' ? slots++ : null });
+    declarations.set(stmt.name, { stmt, index: i, slot: stmt.kind === 'let' ? slots++ : null,
+      size: stmt.kind === 'fn' ? inspect(stmt.body, true) : 0 });
   });
   const parameter = input === undefined ? null : declarations.get(input)?.stmt;
   if (input !== undefined && !(parameter?.kind === 'let' && parameter.value.kind === 'literal' &&
@@ -104,6 +135,9 @@ function lower(program, input) {
       case 'name': {
         const local = env.get(n.name);
         if (local) {
+          // A name can be indexed or iterated many times. Borrow the
+          // immutable buffer and copy only for a consuming operation.
+          if (local.kind === 'numbers' || isRows(local.kind)) return { ...local, borrowed: true };
           const copy = local.kind === 'number' || local.kind === 'boolean';
           return bind(copy ? local.code : `${local.code}.clone()`, local.kind);
         }
@@ -123,12 +157,20 @@ function lower(program, input) {
         }
         const items = n.items.map(child);
         const packed = items.every(v => v.kind === 'number');
+        if (packed && items.length >= 1 && items.length <= 8) {
+          emit(`rt.spend(${p}, ${items.length + 1})?;`);
+          return bind(`[${items.map(v => v.code).join(', ')}]`, 'row' + items.length);
+        }
         const vec = `vec![${items.map(v => packed ? v.code : box(v)).join(', ')}]`;
         return packed ? bind(`finish_numbers(rt, ${p}, ${vec})?`, 'numbers')
           : bind(`rt.list(${p}, ${vec})?`);
       }
       case 'index': {
         const a = child(n.target), i = child(n.index);
+        if ((flat(a.kind) || isRows(a.kind)) && i.kind === 'number') {
+          return bind(`numeric_at(${p}, &${a.code}, ${i.code})?`,
+            isRows(a.kind) ? 'row' + a.kind.slice(4) : 'number');
+        }
         return bind(`rt.lookup(${p}, &${box(a)}, &${box(i)})?`);
       }
       case 'unary': {
@@ -165,11 +207,11 @@ function lower(program, input) {
         const out = id();
         open(`let ${out} = if ${condition(test, p)}`);
         append(yes.body);
-        emit(kind === 'value' ? box(yes.result) : yes.result.code);
+        emit(kind === 'value' ? box(yes.result) : ownedCode(yes.result));
         close();
         open('else');
         append(no.body);
-        emit(kind === 'value' ? box(no.result) : no.result.code);
+        emit(kind === 'value' ? box(no.result) : ownedCode(no.result));
         close(';');
         return value(out, kind);
       }
@@ -215,6 +257,19 @@ function lower(program, input) {
     for (const arg of args) values.push(expression(arg, env, depth + 1));
     if (!builtin) {
       const { params, body } = def.stmt;
+      // Specialize short, nonrecursive call chains at script scope. Preserve
+      // the definition's lexical scope, including any numeric globals. Bound
+      // total expansion so a branching call graph cannot grow exponentially.
+      if (def.size <= 128 && def.size <= expansionBudget && expanding.size < 8 &&
+          !expanding.has(def) && values.every(v => v.kind !== 'value')) {
+        expansionBudget -= def.size;
+        const bindings = new Map(scope);
+        params.forEach((key, i) => bindings.set(key, values[i]));
+        expanding.add(def);
+        const result = expression(body, bindings, depth + 1);
+        expanding.delete(def);
+        return result;
+      }
       if (values.every(v => v.kind === 'number') && small(body)) {
         const scope = new Map(params.map((key, i) => [key, values[i]]));
         return expression(body, scope, depth + 1);
@@ -229,9 +284,13 @@ function lower(program, input) {
       const code = name === 'round' ? `js_round(${a.code})` : `${a.code}.${name}()`;
       return bind(`checked(${p}, ${code})?`, 'number');
     }
-    if (a.kind === 'numbers') {
+    if (flat(a.kind)) {
       const xs = a.code;
       if (name === 'sum') return bind(`numeric_sum(rt, ${p}, &${xs})?`, 'number');
+      if (name === 'min' || name === 'max') {
+        return bind(`numeric_extreme(rt, ${p}, &${xs}, ${name === 'min'})?`, 'number');
+      }
+      if (name === 'join' && b.kind === 'value') return bind(`join_numbers(rt, ${p}, &${xs}, &${b.code})?`);
       if (name === 'len') {
         emit(`rt.spend(${p}, ${xs}.len())?;`);
         return bind(`${xs}.len() as f64`, 'number');
@@ -239,13 +298,17 @@ function lower(program, input) {
       if (name === 'sort' || name === 'reverse') {
         emit(`rt.spend(${p}, ${xs}.len())?;`);
         const tmp = id();
-        emit(`let mut ${tmp} = ${xs};`);
+        emit(`let mut ${tmp} = ${vector(a)};`);
         emit(name === 'sort' ? `${tmp}.sort_by(|a, b| a.partial_cmp(b).unwrap());` : `${tmp}.reverse();`);
         return bind(`finish_numbers(rt, ${p}, ${tmp})?`, 'numbers');
       }
       if ((name === 'take' || name === 'drop') && b.kind === 'number') {
-        return bind(`numeric_slice(rt, ${p}, ${xs}, ${b.code}, ${name === 'take'})?`, 'numbers');
+        return bind(`numeric_slice(rt, ${p}, ${vector(a)}, ${b.code}, ${name === 'take'})?`, 'numbers');
       }
+    }
+    if (isRows(a.kind) && name === 'len') {
+      emit(`rt.spend(${p}, ${a.code}.len())?;`);
+      return bind(`${a.code}.len() as f64`, 'number');
     }
     return bind(`rt.builtin(${p}, ${quote(name)}, ${box(a)}, ${b ? box(b) : 'V::Void'})?`);
   }
@@ -256,7 +319,8 @@ function lower(program, input) {
     const reducing = name === 'scan' || name === 'fold';
     const child = a => expression(a, env, depth + 1);
     const input = piped || child(args[0]);
-    const packed = input.kind === 'numbers';
+    const packed = flat(input.kind) || isRows(input.kind);
+    const element = isRows(input.kind) ? 'row' + input.kind.slice(4) : packed ? 'number' : 'value';
     let xs = input.code;
     if (!packed) {
       const source = bind(box(input));
@@ -268,54 +332,65 @@ function lower(program, input) {
     const body = args.at(-1);
     const it = id(), index = id(), acc = id(), out = id();
     const scope = new Map(env);
-    scope.set('it', value(it, packed ? 'number' : 'value'));
+    scope.set('it', value(it, element));
     scope.set('index', value(`${index} as f64`, 'number'));
     const loopBody = () => block(() => expression(body, scope, depth + 1));
-    let numericAcc = seed.kind === 'number' && small(body);
-    if (reducing) scope.set('acc', value(acc, numericAcc ? 'number' : 'value'));
+    let accKind = reducing && (seed.kind === 'number' || isRow(seed.kind)) &&
+      (small(body) || body.kind === 'call' || body.kind === 'list') ? seed.kind : 'value';
+    if (reducing) scope.set('acc', value(acc, accKind));
     let next = loopBody();
-    if (numericAcc && next.result.kind !== 'number') {
+    if (accKind !== 'value' && next.result.kind !== accKind) {
       // A fold can change the type of its accumulator between iterations.
-      numericAcc = false;
+      accKind = 'value';
       scope.set('acc', value(acc));
       next = loopBody();
     }
-    if (reducing) emit(`let mut ${acc} = ${numericAcc ? seed.code : box(seed)};`);
+    if (reducing) emit(`let mut ${acc} = ${accKind !== 'value' ? seed.code : box(seed)};`);
     if (name !== 'fold') emit(`let mut ${out} = Vec::with_capacity(${xs}.len());`);
     open(`for (${index}, ${it}) in ${xs}.iter().${packed ? 'copied' : 'cloned'}().enumerate()`);
     append(next.body);
     const result = next.result;
-    let numbers;
+    let outputKind;
     if (reducing) {
-      emit(`${acc} = ${numericAcc ? result.code : box(result)};`);
+      emit(`${acc} = ${accKind !== 'value' ? result.code : box(result)};`);
       if (name === 'scan') emit(`${out}.push(${acc}.clone());`);
-      numbers = numericAcc;
+      outputKind = accKind;
     } else if (name === 'keep') {
       emit(`if ${condition(result, loc(body))} { ${out}.push(${it}); }`);
-      numbers = packed;
+      outputKind = element;
     } else {
-      numbers = result.kind === 'number';
-      emit(`${out}.push(${numbers ? result.code : box(result)});`);
+      outputKind = result.kind === 'number' || isRow(result.kind) ? result.kind : 'value';
+      emit(`${out}.push(${outputKind !== 'value' ? result.code : box(result)});`);
     }
     close();
-    if (name === 'fold') return value(acc, numericAcc ? 'number' : 'value');
-    return numbers ? bind(`finish_numbers(rt, ${p}, ${out})?`, 'numbers') : bind(`rt.list(${p}, ${out})?`);
+    if (name === 'fold') return value(acc, accKind);
+    if (isRow(outputKind)) return bind(`finish_rows(rt, ${p}, ${out})?`, 'rows' + outputKind.slice(3));
+    return outputKind === 'number' ? bind(`finish_numbers(rt, ${p}, ${out})?`, 'numbers') : bind(`rt.list(${p}, ${out})?`);
   }
 
-  // Only the complete expression of a statement is considered. In particular,
-  // a pipeline captured by steps() must materialize its intermediate values.
-  function statementValue(node, env, until) {
-    const context = { env, declarations, until, depth: 1, quote, last: until === program.length - 1 };
+  // Only a statement value or the input to its outer fold/scan qualifies.
+  // A pipeline captured by steps() must materialize its intermediate values.
+  function statementValue(node, env, until, depth = 1) {
+    const context = { env, declarations, until, depth, quote,
+      last: depth === 1 && until === program.length - 1 };
     const numbers = fuseIntegers(node, context);
     const fast = numbers || fuseStrings(node, context);
-    if (!fast) return expression(node, env, 1);
-    const fallback = block(() => expression(node, env, 1));
+    if (!fast) {
+      if (depth === 1 && node.kind === 'pipe' && ['scan','fold'].includes(node.name) &&
+          node.left.kind === 'pipe' && node.left.name === 'map') {
+        emit(`enter(rt, ${loc(node)}, base + 1)?;`);
+        return call(node, env, 1, statementValue(node.left, env, until, 2));
+      }
+      return expression(node, env, depth);
+    }
+    const fallback = block(() => expression(node, env, depth));
     const out = id();
     const kind = fallback.result.kind;
     emit(`let ${out} = if let Some(result) = (`);
     for (const line of fast.split('\n')) emit('    ' + line);
     open(')');
-    emit(numbers && kind === 'value' ? 'V::Num(result)' : 'result');
+    if (numbers && kind === 'value') emit(node.name === 'map' ? 'rt.pack(result)' : 'V::Num(result)');
+    else emit('result');
     close();
     open('else');
     append(fallback.body);
@@ -332,6 +407,8 @@ function lower(program, input) {
     emit(`Ok(${box(result)})`);
     close();
   }
+  const entry = lines.length;
+  expansionBudget = 4096;
   open(`fn tavi_run(${parameter ? 'input: f64' : ''}) -> R<(V, Vec<String>)>`);
   emit('let rt = &mut Runtime::new();');
   // Small scripts can keep globals in the stack frame. Large ones use the
@@ -340,7 +417,6 @@ function lower(program, input) {
     ? `let mut globals: [V; ${slots}] = std::array::from_fn(|_| V::Void);`
     : `let mut globals: Vec<V> = vec![V::Void; ${slots}];`);
   emit('let base = 0usize;');
-  const scope = new Map();
   let last = 'V::Void';
   for (const [i, stmt] of program.entries()) {
     const def = declarations.get(stmt.name);
@@ -353,9 +429,12 @@ function lower(program, input) {
     emit(`let until = ${i}usize;`);
     const result = statementValue(stmt.value, scope, i);
     if (stmt.kind === 'let') {
-      if (result.kind === 'number' || result.kind === 'boolean') scope.set(stmt.name, result);
-      emit(`globals[${def.slot}] = ${box(result)};`);
-      last = `globals[${def.slot}].clone()`;
+      if (result.kind !== 'value') scope.set(stmt.name, result);
+      if (result.kind === 'value' || globalsRead.has(stmt.name)) {
+        const owned = result.kind === 'numbers' ? value(result.code + '.clone()', 'numbers') : result;
+        emit(`globals[${def.slot}] = ${box(owned)};`);
+        last = `globals[${def.slot}].clone()`;
+      } else last = box(result);
     } else {
       last = bind(box(result)).code;
       if (stmt.kind === 'show') emit(`rt.show(${loc(stmt)}, &${last})?;`);
@@ -363,6 +442,9 @@ function lower(program, input) {
   }
   emit(`Ok((${last}, std::mem::take(&mut rt.output)))`);
   close();
+  // Keep the short arithmetic path visible to the caller, even when the
+  // slower checked fallback makes the entry function too large to inline.
+  if (lines.some(line => line.trim() === '// Affine prefix sum')) lines.splice(entry, 0, '#[inline(always)]');
   return lines.join('\n');
 }
 

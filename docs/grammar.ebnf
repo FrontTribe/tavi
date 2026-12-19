@@ -1,4 +1,4 @@
-(* Tavi 0.4.0. All targets accept the Tavi 0.1 source syntax.
+(* Tavi 0.5.0. All targets accept the Tavi 0.1 source syntax.
    Commas join terms, "|" chooses alternatives, [ ] is optional,
    { } repeats zero or more times, and ? ... ? describes a character class.
    Quoted terminals are literal and case-sensitive. Backslash is literal here. *)

@@ -70,6 +70,45 @@ Slow loads: 2
 
 `keep` selects matching items. `len` counts them and `text` converts the count to a string. Change `>` to `>=` and run again to include the 300 ms load.
 
+## Calculate usage charges
+
+A service includes 100 requests per account each day. Each extra request costs two cents. Apply the allowance to each account before adding the charges.
+
+```tavi
+fn charge(requests) =
+  if requests <= 100 then 0 else (requests - 100) * 2
+
+let requestsByAccount = [90, 100, 105, 182]
+let cents = requestsByAccount |> map(charge(it))
+show cents
+show cents |> sum
+```
+```text
+[0, 0, 10, 164]
+174
+```
+
+The second account used its full allowance and owes zero. The third owes ten cents for five extra requests. Keeping the amounts in whole cents makes this rule easy to check. Try an empty list of accounts. The total is still zero.
+
+## Replay a stamina meter
+
+A player starts with 10 stamina and can store up to 20. Each action spends or restores stamina. Apply the limits after every action so the next action starts from the value the player saw.
+
+```tavi
+fn limit(x) = if x < 0 then 0 else if x > 20 then 20 else x
+let actions = [-12, 8, 15, -20, 7]
+show actions |> scan(10, limit(acc + it))
+show actions |> fold(10, limit(acc + it))
+```
+```text
+[0, 8, 20, 0, 7]
+7
+```
+
+The first action empties the meter. The third restores only 12 points because that fills the meter. Use `scan` to replay the sequence and `fold` when you only need the final value. With no actions, `scan` returns `[]` and `fold` returns the starting value, 10.
+
+In an app or game, the host collects the inputs and displays the result. The [embedding guide](embedding.md#send-measurements-to-a-rule) shows how to validate a list of numbers and supply it to a rule.
+
 ## Run scripts in a terminal
 
 Use Node.js 18 or later from the repository root. No package installation is needed. The first example is saved in [level-up.tavi](../examples/level-up.tavi).

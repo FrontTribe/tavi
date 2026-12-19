@@ -1,6 +1,6 @@
 # Embed Tavi in a Node.js app
 
-Tavi 0.4 ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
+Tavi 0.5 ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
 
 The module also exports a `language` object for tooling. The generated [language metadata](language.json) contains the same keywords, operator precedence, constant and built-in signatures plus the package version. Each built-in lists its full argument count, including any value supplied by a pipe.
 

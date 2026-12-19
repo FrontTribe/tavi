@@ -99,3 +99,74 @@ fn enter(rt: &mut Runtime, p: Loc, depth: usize) -> R<()> {
     }
     Ok(())
 }
+
+// Each row was charged when its expression evaluated. The outer list also
+// includes the expanded size of all of its rows, even if they are shared.
+#[inline]
+fn finish_rows<const W: usize>(rt: &mut Runtime, p: Loc, rows: Vec<[f64; W]>) -> R<Vec<[f64; W]>> {
+    if rows.len() > 10_000 {
+        return Err(err(p, "A list can have at most 10,000 items."));
+    }
+    let size = 1 + rows.len() * (W + 1);
+    if size > 100_000 {
+        return Err(err(p, "This list is too large or deeply nested."));
+    }
+    rt.spend(p, size)?;
+    Ok(rows)
+}
+
+// Only materialize dynamic list values when a consumer needs them. Preserve
+// the same metadata as Runtime::list without spending a second time.
+fn pack_rows<const W: usize>(rt: &Runtime, rows: &[[f64; W]]) -> V {
+    V::List(Rc::new(List {
+        size: 1 + rows.len() * (W + 1),
+        height: if rows.is_empty() { 1 } else { 2 },
+        values: rows.iter().map(|row| rt.pack(row.to_vec())).collect(),
+    }))
+}
+
+#[inline]
+fn numeric_at<T: Copy>(p: Loc, xs: &[T], key: f64) -> R<T> {
+    let index = integer(p, key)? as i64;
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| xs.get(i).copied())
+        .ok_or_else(|| err(p, format!("Index {index} is out of bounds.")))
+}
+
+#[inline]
+fn numeric_extreme(rt: &mut Runtime, p: Loc, xs: &[f64], min: bool) -> R<f64> {
+    rt.spend(p, xs.len())?;
+    let Some((&first, rest)) = xs.split_first() else {
+        let name = if min { "min" } else { "max" };
+        return Err(err(p, format!("{name} needs at least one number.")));
+    };
+    let mut result = checked(p, first)?;
+    for &item in rest {
+        let x = checked(p, item)?;
+        result = if min { result.min(x) } else { result.max(x) };
+    }
+    Ok(result)
+}
+
+fn join_numbers(rt: &mut Runtime, p: Loc, xs: &[f64], sep: &V) -> R<V> {
+    rt.spend(p, xs.len())?;
+    let separator = sep.text(p)?;
+    rt.spend(p, xs.len() + 1)?;
+    let gaps = xs.len().saturating_sub(1);
+    if separator.units * gaps > 65_536 {
+        return Err(err(p, "Joined text is too long."));
+    }
+    let mut out = String::with_capacity(separator.value.len() * gaps + 4 * xs.len());
+    for (i, &x) in xs.iter().enumerate() {
+        if i != 0 {
+            out.push_str(&separator.value);
+        }
+        if x.abs() <= 9_007_199_254_740_991.0 && x.trunc() == x {
+            append_decimal(&mut out, x as i64);
+        } else {
+            out.push_str(&format_number(x));
+        }
+    }
+    rt.string(p, out)
+}

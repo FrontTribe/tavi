@@ -4,6 +4,7 @@
 // reduction. If we cannot prove that every item succeeds, the regular
 // lowerer preserves eager stage order and the location of the first error.
 const skip = Symbol('use checked lowering');
+const linear = require('./linear.cjs');
 function requireProof(condition) {
   if (!condition) throw skip;
 }
@@ -13,7 +14,7 @@ function integer(code, lo, hi = lo) {
   return { code, lo, hi, kind: 'int' };
 }
 const bool = code => ({ code, kind: 'bool' });
-const constant = x => integer(`(${x}i64 as Int)`, x);
+const constant = x => ({ ...integer(`(${x}i64 as Int)`, x), line: linear.line(x, 0) });
 
 // Narrow only when both operands fit. This makes division and remainder by
 // constants cheap on targets with a widening 32-bit multiply.
@@ -70,7 +71,7 @@ function range(n, env) {
   requireProof(a.fixed !== undefined && b.variable);
   const lo = a.fixed, hi = Math.min(Number.MAX_SAFE_INTEGER, lo + 9999);
   return {
-    start: lo, step: '+', length: hi - lo + 1, cost, lo, hi,
+    start: lo, end: b.variable, step: '+', length: hi - lo + 1, cost, lo, hi,
     guard: `${b.variable} >= ${lo}f64 && ${b.variable} <= ${hi}f64 && ${b.variable}.trunc() == ${b.variable}`,
     count: `(${b.variable} as i64 - (${lo}i64) + 1) as usize`
   };
@@ -120,7 +121,7 @@ function series(r, stages, count, last, fixed, perItem, beforeFilter) {
   ];
 }
 
-function plan(root, { env, declarations, until, last }) {
+function plan(root, { env, declarations, until, last, depth }) {
   // Stage arities and the terminal operation must match exactly. Restrict
   // fusion to a complete statement value so steps() can always see its lists.
   const stages = [];
@@ -130,11 +131,20 @@ function plan(root, { env, declarations, until, last }) {
     stages.push(source);
     source = source.left;
   }
-  const terminal = stages.shift();
-  requireProof(terminal && !terminal.args.length && ['sum','len'].includes(terminal.name));
+  const terminal = stages[0];
+  const collect = terminal?.name === 'map';
+  if (collect) requireProof(stages.every(stage => stage.name === 'map'));
+  else {
+    requireProof(terminal && !terminal.args.length && ['sum','len'].includes(terminal.name));
+    stages.shift();
+  }
   stages.reverse();
   const r = range(source, env);
+  if (collect) requireProof(r.lo > 0);
   const init = [], body = [], finish = [];
+  const phases = [];
+  let branchDepth = 0;
+  let cycle;
   const suffix = stages.findIndex(n => n.name === 'sort');
   const ordered = suffix < 0 ? [] : stages.splice(suffix);
   const count = terminal.name === 'len';
@@ -145,7 +155,7 @@ function plan(root, { env, declarations, until, last }) {
     if (x.kind === 'int' && (x.lo < -2147483647 || x.hi > 2147483647)) narrow = false;
     return x;
   }
-  let fixed = r.cost + 1 + stages.length + ordered.length + 1;
+  let fixed = r.cost + 1 + stages.length + ordered.length + (collect ? 0 : 1);
   let perItem = 1, beforeFilter; // Each element in the source range.
   let visits = 0;
   const temp = () => 'f' + serial++;
@@ -179,24 +189,48 @@ function plan(root, { env, declarations, until, last }) {
       case 'unary': {
         const a = child(node.value);
         requireProof(node.op === '-' && a.kind === 'int');
-        return bind(integer(`(-${a.code})`, -a.hi, -a.lo));
+        if (collect) requireProof(a.lo > 0 || a.hi < 0);
+        return bind({ ...integer(`(-${a.code})`, -a.hi, -a.lo),
+          line: a.line && linear.line(-a.line.first, -a.line.step, a.line.size) });
       }
       case 'binary': {
         const a = child(node.left), b = child(node.right);
         if (node.op === '==' || node.op === '!=') charge(2);
-        return bind(binary(node.op, a, b));
+        const result = bind({ ...binary(node.op, a, b), line: linear.combine(node.op, a.line, b.line) });
+        if (a.period && b.lo === b.hi) result.period = a.period;
+        if (b.period && a.lo === a.hi) result.period = b.period;
+        if (node.op === '*') {
+          if (a.lo === a.hi) result.product = { operand: b, factor: a.lo };
+          else if (b.lo === b.hi) result.product = { operand: a, factor: b.lo };
+        }
+        // A returned list can expose signed zero to its caller. Avoid
+        // integer materialization if a negative zero could be produced.
+        if (collect && node.op === '%') requireProof(a.lo >= 0);
+        if (collect && node.op === '*' && (a.lo < 0 || b.lo < 0)) {
+          requireProof(result.lo > 0 || result.hi < 0);
+        }
+        if (node.op === '%' && !branchDepth && a.lo >= 0 && a.line?.size >= r.length &&
+            a.line.step > 0 && b.lo === b.hi && b.lo > 1 && b.hi <= 0x40000000) {
+          phases.push({ at: body.length - 1, name: result.code,
+            first: a.line.first % b.lo, step: a.line.step % b.lo, modulus: b.lo });
+          result.period = linear.period(a.line.step % b.lo, b.lo);
+        }
+        return result;
       }
       case 'if': {
         const test = child(node.test);
         requireProof(test.kind === 'bool');
         const result = temp();
         body.push(`let ${result} = if ${test.code} {`);
+        branchDepth++;
         const yes = child(node.yes);
         body.push(yes.code, '} else {');
         const no = child(node.no);
+        branchDepth--;
         body.push(no.code, '};');
         requireProof(yes.kind === 'int' && no.kind === 'int');
-        return integer(result, Math.min(yes.lo,no.lo), Math.max(yes.hi,no.hi));
+        return { ...integer(result, Math.min(yes.lo,no.lo), Math.max(yes.hi,no.hi)),
+          line: linear.branch(test.line, yes.line, no.line) };
       }
       case 'call': {
         const arg = node.args[0];
@@ -207,7 +241,9 @@ function plan(root, { env, declarations, until, last }) {
           charge(1);
           const x = child(arg.left), y = child(arg.right);
           requireProof(x.lo >= 0 && y.lo > 0);
-          return bind(integer(quotientOp('/', x, y), Math.floor(x.lo/y.hi), Math.floor(x.hi/y.lo)));
+          const code = linear.scaledQuotient(x, y) || quotientOp('/', x, y);
+          return bind({ ...integer(code, Math.floor(x.lo/y.hi), Math.floor(x.hi/y.lo)),
+            line: linear.combine('/', x.line, y.line) });
         }
         const fn = declarations.get(node.name);
         requireProof(fn?.stmt.kind === 'fn' && fn.index < until && fn.stmt.params.length === node.args.length);
@@ -218,8 +254,9 @@ function plan(root, { env, declarations, until, last }) {
     }
   }
 
-  let item = observe(integer('item', r.lo, r.hi));
-  let index = integer('pos', 0, r.length - 1);
+  let item = observe({ ...integer('item', r.lo, r.hi),
+    line: linear.line(r.start, r.step === '+' ? 1 : -1, r.length) });
+  let index = { ...integer('pos', 0, r.length - 1), line: linear.line(0, 1, r.length) };
   for (const stage of stages) {
     const {name,args} = stage;
     fixed++; // The output list container, even if a filter removes every item.
@@ -234,6 +271,12 @@ function plan(root, { env, declarations, until, last }) {
       init.push(`let mut ${acc} = ${seed.value}i64 as Int;`);
       body.push(`${acc} += ${item.code};`);
       const span = binary('*', item, integer('', 0, r.length));
+      if (last && !count && !ordered.length && item.period <= 256 && item.period * 2 <= r.length &&
+          stages.filter(s => s.name !== 'map').length === 1) {
+        observe(span);
+        observe(constant(seed.value));
+        cycle = { width: item.period, acc, split: body.length };
+      }
       item = observe({ ...binary('+', constant(seed.value), span), code: acc });
     } else {
       requireProof((name === 'keep' || name === 'map') && args.length === 1);
@@ -261,8 +304,11 @@ function plan(root, { env, declarations, until, last }) {
     }
     charge(1);
   }
-  if (!count) observe(binary('*', item, integer('', 0, r.length)));
-  if (ordered.length) {
+  if (!count && !collect) observe(binary('*', item, integer('', 0, r.length)));
+  if (collect) {
+    init.push('let mut values = Vec::with_capacity(n);');
+    body.push(`values.push(${item.code} as f64);`);
+  } else if (ordered.length) {
     // When only a sum survives, equal integers are interchangeable and the
     // selected slice can be accumulated in any order without rounding.
     let at = 0;
@@ -279,10 +325,20 @@ function plan(root, { env, declarations, until, last }) {
     const width = item.hi - item.lo + 1;
     const dense = width <= 2048 && width <= r.length;
     if (count || dense) {
-      init.push('let mut length = 0usize;');
-      body.push('length += 1;');
+      // When the stride visits every bin once, full cycles contribute
+      // equally to all counts. Only the incomplete tail needs individual
+      // visits. Never skip charges for a later statement or a filter.
+      const uniform = !count && last && item.period === width &&
+        stages.every(s => s.name === 'map') && phases.some(p => p.name === item.code);
+      if (uniform) {
+        init.push('// Uniform score cycles', 'let length = n;', `let n = n % ${width};`);
+      } else {
+        init.push('let mut length = 0usize;');
+        body.push('length += 1;');
+      }
       if (!count) {
-        init.push(`let mut bins = vec![0u16; ${width}];`, `let low = ${item.lo}i64 as Int;`);
+        const initial = uniform ? `(length / ${width}) as u16` : '0u16';
+        init.push(`let mut bins = vec![${initial}; ${width}];`, `let low = ${item.lo}i64 as Int;`);
         body.push(`bins[(${item.code} - low) as usize] += 1;`);
       }
     } else {
@@ -317,7 +373,7 @@ function plan(root, { env, declarations, until, last }) {
   // The maximum charge includes both branches and assumes no item is
   // filtered out. A low budget forces exact source-ordered diagnostics.
   // Visits plus fixed entries also bound the maximum active depth.
-  requireProof(visits + fixed + stages.length * 3 <= 256);
+  requireProof(visits + fixed + stages.length * 3 + depth - 1 <= 256);
   // Keep the dependent scan accumulator wide. A short inner loop lets
   // independent work from adjacent items overlap, in original item order.
   const scan = stages.some(stage => stage.name === 'scan');
@@ -330,21 +386,32 @@ function plan(root, { env, declarations, until, last }) {
     'start += 4;', '}',
     'for pos in start..n as Int {', ...iteration, '}'
   ] : ['for pos in 0..n as Int {', ...iteration, '}'];
-  const closed = !ordered.length && series(r, stages, count, last, fixed, perItem, beforeFilter);
+  const closed = !collect && !ordered.length && series(r, stages, count, last, fixed, perItem, beforeFilter);
+  const independent = !collect && !ordered.length && !scan && stages.every((stage,i) =>
+    stage.name === 'map' || (i === stages.length - 1 && counted));
+  const blocks = independent && narrow && last && r.length >= 32 && body.length <= 48 &&
+    phases.length > 0 && phases.length <= 4;
+  const prefix = independent && !closed && !count && last && linear.shortcut(item.line, r);
+  let selectedLoop = loop;
+  if (blocks) selectedLoop = linear.blockLoop(phases, body, iteration[0]);
+  if (cycle) selectedLoop = linear.scanLoop(cycle, iteration);
   const reduction = closed || [
-    `type Int = ${narrow && !scan ? 'i32' : 'i64'};`,
+    `type Int = ${narrow && (!scan || cycle) ? 'i32' : 'i64'};`,
     ...(last ? [] : [`let mut used = ${fixed}usize + n;`]),
-    ...init, ...loop, ...finish,
+    ...init, ...selectedLoop, ...finish,
     ...(last ? [] : ['rt.left -= used;'])
   ];
   const lines = [
     '{', '// Fused integer pipeline',
     `if ${r.guard} {`,
+    ...(prefix ? ['// Affine prefix sum', `let size = ${prefix.count};`,
+      `if size <= ${prefix.limit}f64 && rt.left >= ${fixed + prefix.limit * perItem} {`,
+      `Some(${prefix.code})`, '} else {'] : []),
     `let n = ${r.count};`,
     `if rt.left >= ${fixed} + n * ${perItem} {`,
     ...reduction,
-    'Some(total as f64)',
-    '} else { None }', '} else { None }', '}'
+    collect ? 'Some(values)' : 'Some(total as f64)',
+    '} else { None }', ...(prefix ? ['}'] : []), '} else { None }', '}'
   ];
   let indent = 0;
   return lines.map(line => {

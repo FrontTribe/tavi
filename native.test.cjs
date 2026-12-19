@@ -270,8 +270,121 @@ native('integer reductions preserve order, indices, calls, precision and checked
   compare(t, cases);
 });
 
+const cycle = end => `let end = ${end}
+show 1..end |> map(it * 5 % 23) |> sum`;
+
+test('native range shortcuts require an independent, exact sequence', () => {
+  const rust = emitRust(cycle(65));
+  assert.match(rust, /\/\/ Affine prefix sum/);
+  assert.match(rust, /\/\/ Modular induction variables/);
+  for (const source of [
+    'let end = 65; 1..end |> map(if it < 9 then it % 7 else 0) |> sum',
+    'let end = 65; 1..end |> scan(1, acc + it) |> map(it % 7) |> sum',
+    'let end = 65; 1..end |> map(it % index) |> sum'
+  ]) assert(!emitRust(source).includes('// Modular induction variables'), source);
+});
+
+native('native range sums cross branch, remainder and block boundaries', t => {
+  const programs = [
+    ...[0, 3, 4, 5, 31, 32, 33, 63, 64, 65, 2.5, 10001].map(cycle),
+    ...[5, 6, 9].map(n => `fn rate(x) = if x <= 8 then (if x < 6 then 4 * x else 24) else 0
+let end = ${n}
+show 1..end |> map(rate(it)) |> sum`),
+    'show -80..-10 |> map(it * 5 % 23) |> sum',
+    'show 99..1 |> map(it % 11 - index % 7) |> sum',
+    'show 1..65 |> map((it * 65003 + 97001) % 100003) |> sum',
+    'show 1..99 |> map(if it % 5 < 3 then it % 11 else it % 7) |> sum',
+    'show 1..10000 |> keep(it * 5 % 23 >= 0) |> len',
+    'show 1..97 |> keep(it * 5 % 23 > 22) |> len',
+    'let end = 9007199254740991; show 9007199254740958..end |> map(it % 17) |> sum',
+    'show 1..65 |> map(it % (33 - it)) |> map(1 / (it - 1)) |> sum'
+  ];
+  // The first two statements leave 9,198 units. The padding range costs
+  // 4 + its length and cycle costs 8 + 8 per item. Check one unit short too.
+  for (const n of [4, 33]) {
+    const fill = extra => `let batch = 1..10000
+1..198 |> map(sum(batch))
+1..${9186 - 8 * n + extra}
+${cycle(n)}`;
+    assert.doesNotThrow(() => run(fill(0)));
+    assert.throws(() => run(fill(1)), /Execution limit reached/);
+    programs.push(fill(0), fill(1));
+  }
+  compare(t, programs);
+});
+
+native('short numeric rows preserve order, scope, shape changes and errors', t => {
+  const programs = [
+    'show 5..1 |> map([index, it]) |> keep(it[1] % 2 == 1) |> join(" / ")',
+    'show 1..4 |> map([it, 9 - it, -it]) |> map([min(it), max(it), it[index % 3]])',
+    'show steps(3..1 |> scan([1, 2], [acc[1], acc[0] + it]) |> map(it[1]))',
+    'show [] |> scan([0], [acc[0] + it]) |> map(it[1])',
+    'show 1..3 |> scan([0], [acc[0] + it, index]) |> map(it[1])',
+    'show 1..3 |> scan([0, 1], if index == 1 then it else [it, acc])',
+    'show 1..3 |> scan([1, 2], [acc[1]]) |> map(it[0])',
+    'let it = 20; fn base() = it; fn add(it) = base() + it; show 1..4 |> map([add(index), it])',
+    'fn f(x) = g(x + 1); fn g(x) = 2 * x; show 1..3 |> map([f(it), g(index)])',
+    'fn f(x) = g(x); show 1..3 |> map([f(it)]); fn g(x) = x',
+    'show 1..3 |> map([it, 1 / (it - 3)]) |> map(it[2])',
+    'show 1..3 |> map([1 / (it - 3), 1 / (it - 1)])',
+    'show 1..3 |> map([it, index]) |> map(it[1.5])'
+  ];
+  // Exercise every supported row width and the first wider list.
+  for (let width = 1; width <= 9; width++) {
+    const columns = Array.from({ length: width }, (_, i) => i);
+    const next = columns.map(i => `acc[${i}] + it * ${i + 1}`);
+    programs.push(`show 1..4 |> scan([${columns}], [${next}]) |> map(it[${width - 1}] + index)`);
+  }
+  compare(t, programs);
+});
+
+native('periodic reductions handle nonzero seeds, partial cycles and shared factors', t => {
+  const ramp = '1..end |> map((it + 1) * 5 % 13)';
+  const scores = ramp + ' |> sort |> reverse |> take(8) |> sum';
+  const running = ramp + ' |> map(1 + it) |> scan(12, acc + it) |> map(floor(it / 5) + index) |> sum';
+  assert.match(emitRust('let end = 78; ' + running), /Periodic scan offsets/);
+  assert.match(emitRust('let end = 78; ' + scores), /Uniform score cycles/);
+  for (const pipeline of [
+    '1..104 |> map(it * 6 % 12)', '1..101 |> keep(it != 3) |> map(it % 13)',
+    '1..119 |> map(it * it % 13)'
+  ]) assert(!emitRust(pipeline + ' |> sort |> drop(5) |> sum').includes('Uniform score cycles'));
+  const cases = [];
+  for (const n of [1, 12, 13, 14, 26, 40, 1000]) {
+    for (const expr of [scores, running]) cases.push(`let end = ${n}; show ${expr}`);
+  }
+  compare(t, cases.concat([
+    'show 1..131 |> map(it * 6 % 12 - 2) |> scan(5, it + acc) |> sum',
+    'show 1..79 |> map(it * 12 % 6) |> scan(1, acc + it) |> sum',
+    'show 1..57 |> map(7 - it % 11) |> scan(4000000000, it + acc) |> sum',
+    'show 1..104 |> map(it * 6 % 12) |> sort |> drop(5) |> sum',
+    'show 78..1 |> map(index * 3 % 8) |> sort |> reverse |> drop(19) |> sum',
+    'show 1..99 |> map(it * 3 % 13) |> scan(1, acc + it) |> map(it + index) |> sum'
+  ]));
+});
+
+native('numeric buffers remain immutable across aliases, calls and scans', t => {
+  const formula = '1..97 |> map(floor(it * 7 / 11))';
+  assert.match(emitRust(formula), /u32\) >> \d+\) as Int/);
+  assert(!emitRust('1..3 |> map(-(it - 1))').includes('Some(values)'));
+  compare(t, [
+    'let xs = 1..11; let alias = xs; show reverse(alias); show xs; show xs[8]',
+    'let rows = 1..17 |> map([index, it]); let xs = if true then rows else rows; show xs[9]; show rows[0]',
+    'fn order(xs) = [sort(xs), xs]; let a = 14..3; show order(a); show a',
+    'let ys = 1..100 |> map(it + index); show 1..100 |> map(ys[100-it]) |> sum',
+    'fn lookup(i) = points[i]; let points = 1..15 |> map(it * 5); show lookup(8)',
+    'fn pick(xs, i) = xs[i]; let points = 1..15 |> map([index, it]); show pick(points, 10)',
+    'let xs = ' + formula + '; show xs |> scan(0, acc + it); show xs |> join("🚀")',
+    'show ' + formula + ' |> scan([1, 0], [acc[0] + it, index])',
+    'show ' + formula + ' |> fold(0, acc + it)',
+    'show 1..4 |> map(it * 2) |> fold(0, acc + it, 1)',
+    'show 1..10 |> map(it * 7) |> map(floor(it * 4000001 / 7000003))',
+    'show steps(1..10 |> map(it * 5) |> scan(1, acc + it))'
+  ]);
+});
+
 native('fused and checked stages charge identical work, even at the last available unit', t => {
   const cases = [
+    '1..65 |> map(it * 17 % 31) |> map(if it < 7 then -3 else floor(it * 7 / 15))',
     '1..17 |> keep(it % 3 != 0) |> map(index * it) |> sum',
     '1..17 |> keep(it % 3 == 0) |> map(index * it) |> sum',
     '1..2 |> keep(it % 3 == 0) |> len',

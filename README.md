@@ -20,7 +20,7 @@ show quest[2]  # Player level after each quest
 [1, 2, 2, 3]
 ```
 
-If a player reaches the wrong level, inspect the XP totals first. The same technique works for a checkout discount or a product metric.
+If a player reaches the wrong level, inspect the XP totals first. Try two more rules in the guide. You can [calculate usage charges](docs/getting-started.md#calculate-usage-charges) for a service or [replay a stamina meter](docs/getting-started.md#replay-a-stamina-meter) after each action in a game.
 
 ## Try it
 
@@ -63,9 +63,9 @@ The executable prints `[1, 2, 2, 3]`. Read the [native guide](docs/native.md) fo
 
 ## What works today
 
-Tavi 0.4.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
+Tavi 0.5.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
 
-The experimental native compiler generates Rust and calls `rustc` to produce a standalone executable. In 0.4, it can [combine compatible pipeline stages](docs/native.md#how-native-pipelines-run) into one loop and avoid building intermediate lists. Rebuild existing scripts to use these optimizations. No syntax changes or extra flags are needed.
+The experimental native compiler generates Rust and calls `rustc` to produce a standalone executable. It can [combine compatible pipeline stages](docs/native.md#how-native-pipelines-run) into one loop and avoid building intermediate lists. In 0.5 it can also recognize [regular sequences inside a function](docs/native.md#total-rewards-up-to-a-cap) and [calculate groups of remainders](docs/native.md#count-landings-on-a-circular-track). Rebuild existing scripts to use these optimizations. No syntax changes or extra flags are needed.
 
 Native executables read their data from the script. A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
 
