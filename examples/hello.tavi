@@ -1,0 +1,3 @@
+# Change the name and run again.
+let name = "world"
+show "Hello, " + name + "!"

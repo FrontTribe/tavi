@@ -1,0 +1,5 @@
+# Count screen loads above the threshold in milliseconds.
+let times = [120, 330, 300, 410, 195]
+let slow = times |> keep(it > 300)
+show slow
+show "Slow loads: " + text(len(slow))

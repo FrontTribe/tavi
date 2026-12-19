@@ -1,0 +1,9 @@
+# Which level do we reach after each quest?
+let rewards = [40, 75, 35, 120]
+let xpPerLevel = 100
+
+fn level(xp) = 1 + floor(xp / xpPerLevel)
+
+show rewards
+  |> scan(0, acc + it)
+  |> map(level(it))

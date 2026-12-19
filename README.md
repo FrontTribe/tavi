@@ -1,0 +1,70 @@
+# Tavi
+
+Tavi is a small programming language for rules and calculations you want to inspect. A pipeline transforms data one step at a time. Wrap it in `steps()` to keep the input and every intermediate result.
+
+```tavi
+let rewards = [40, 75, 35, 120]
+let quest = steps(
+  rewards
+    |> scan(0, acc + it)
+    |> map(1 + floor(it / 100))
+)
+
+show quest[1]  # Total XP after each quest
+show quest[2]  # Player level after each quest
+```
+```text
+[40, 115, 150, 270]
+[1, 2, 2, 3]
+```
+
+If a player reaches the wrong level, inspect the XP totals first. The same technique works for a checkout discount or a product metric.
+
+## Try it
+
+**Browser** — Download [playground.html](playground.html) and open the saved file. Everything runs offline. Choose `level-up.tavi` from the filename menu, press **Run**, then select a pipeline stage to see its output. Use the **Engine** menu below the editor to run the same script with the bytecode engine.
+
+**Terminal** — Clone [FrontTribe/tavi](https://github.com/FrontTribe/tavi) and run the examples with Node.js 18 or later. No dependency installation is needed.
+
+```sh
+git clone https://github.com/FrontTribe/tavi.git
+cd tavi
+node cli.cjs examples/level-up.tavi
+node cli.cjs --engine bytecode --trace examples/level-up.tavi
+node cli.cjs --disassemble examples/level-up.tavi
+node cli.cjs -e '1..5 |> sum'
+```
+
+The first two runs print `[1, 2, 2, 3]`. Tracing also prints the running XP and level values to standard error. Disassembly lists the instructions without running them. Run `node cli.cjs` alone for an interactive prompt and use `.exit` to quit.
+
+## Learn Tavi
+
+| I want to… | Start here |
+| --- | --- |
+| Write a script and debug it | [First program](docs/getting-started.md) · [Examples](examples/) |
+| Look up a rule or a function | [Language reference](docs/reference.md) · [Built-ins](docs/builtins.md) |
+| Use Tavi inside an app or game | [Node.js embedding guide](docs/embedding.md) |
+| Understand the compiler and inspect instructions | [Bytecode guide](docs/bytecode.md) |
+| Give a coding agent context | [Compact guide](docs/agents.md) |
+| Build an editor or parser | [Grammar](docs/grammar.ebnf) · [Generated language metadata](docs/language.json) |
+| Change the language | [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) |
+
+## What works today
+
+Tavi 0.2.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
+
+The compiler emits Tavi bytecode. Native executables and WebAssembly remain [future work](docs/roadmap.md). A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
+
+## Development
+
+```sh
+node build.cjs
+node site/build.cjs
+npm test
+```
+
+The first build updates the offline playground and language metadata. The second writes the static website to `dist/`. Serve that directory with a static HTTP server to preview the site. Tests check both engines, the CLI, documentation examples, relative links and generated files.
+
+## License
+
+[MIT](LICENSE)

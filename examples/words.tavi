@@ -1,0 +1,8 @@
+# Build an invitation from a list of names.
+let guests = ["Kai", "Mia", "Noa"]
+
+let message = guests
+  |> map(upper(it))
+  |> join(" + ")
+
+show "Welcome, " + message + "!"

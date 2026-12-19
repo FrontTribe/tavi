@@ -1,0 +1,72 @@
+(* Tavi 0.2.0. Both engines accept the Tavi 0.1 source syntax.
+   Commas join terms, "|" chooses alternatives, [ ] is optional,
+   { } repeats zero or more times, and ? ... ? describes a character class.
+   Quoted terminals are literal and case-sensitive. Backslash is literal here. *)
+
+program       = { separator }, [ statement, { separators, statement }, { separator } ] ;
+separators    = separator, { separator } ;
+separator     = newline | ";" ;
+statement     = "let", name, "=", expression
+              | "fn", name, "(", [ parameters ], ")", "=", expression
+              | "show", expression
+              | expression ;
+parameters    = name, { ",", name }, [ "," ] ;
+
+(* The expression grammar describes token order. Apply the binding rules below
+   when building the tree. A pipeline stage consumes a name and optional call
+   arguments, so an operator after the stage acts on the result of the pipe. *)
+expression    = operand, { index | stage | binary, operand } ;
+operand       = { prefix }, primary ;
+primary       = number | string | "true" | "false"
+              | name, [ arguments ]
+              | "[", [ expressions ], "]"
+              | "(", expression, ")"
+              | "if", expression, "then", expression, "else", expression ;
+arguments     = "(", [ expressions ], ")" ;
+expressions   = expression, { ",", expression }, [ "," ] ;
+index         = "[", expression, "]" ;
+stage         = "|>", name, [ arguments ] ;
+prefix        = "-" | "not" ;
+binary        = "*" | "/" | "%" | "+" | "-" | ".."
+              | "==" | "!=" | "<" | "<=" | ">" | ">=" | "and" | "or" ;
+
+(* Binding power, strongest first. Binary operators at the same level
+   associate to the left. Prefix operators nest from the right.
+   9   named calls, indexing
+   8   unary - and not
+   7   * / %
+   6   + -
+   5   ..
+   4   == != < <= > >=
+   3   and
+   2   or
+   1   |>
+   Each if consumes full expressions through the matching then and else.
+   Its final branch extends to the end of the enclosing expression. *)
+
+(* Lexical rules. Match whole identifiers before checking keywords.
+   Prefer two-character operators to one-character tokens. *)
+name          = identifier - keyword ;
+identifier    = ( letter | "_" ), { letter | digit | "_" } ;
+letter        = ? ASCII A through Z or a through z ? ;
+keyword       = "let" | "fn" | "show" | "if" | "then" | "else"
+              | "true" | "false" | "and" | "or" | "not" ;
+number        = ( digits, [ ".", digits ] | ".", digits ), [ exponent ] ;
+exponent      = ( "e" | "E" ), [ "+" | "-" ], digits ;
+digits        = digit, { digit } ;
+digit         = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+string        = '"', { doubleChar | escape }, '"'
+              | "'", { singleChar | escape }, "'" ;
+doubleChar    = ? any character except double quote, backslash or newline ? ;
+singleChar    = ? any character except single quote, backslash or newline ? ;
+escape        = "\", ( "n" | "r" | "t" | "\" | '"' | "'" ) ;
+comment       = "#", { ? any character except newline ? } ;
+newline       = ? LF after normalizing CRLF and CR to LF ? ;
+
+(* Outside strings, skip comments and whitespace other than newlines.
+   Ignore newlines inside parentheses and square brackets. Collapse runs of
+   newlines across blank or comment-only lines. A newline is also ignored
+   where an expression must begin, after "|>", before a continuing "|>",
+   and before an expected "then" or "else". Semicolons remain explicit
+   statement separators. Neither indentation nor a final newline is required.
+   See reference.md for scope, type, arity and resource checks. *)

@@ -1,0 +1,12 @@
+# Save every step as ordinary data.
+let history = steps(
+  1..6
+    |> keep(it > 3)
+    |> map(it * 2)
+    |> sum
+)
+
+show history[0]
+show history[1]
+show history[2]
+show history[3]

@@ -1,0 +1,139 @@
+{
+  "version": "0.2.0",
+  "extension": ".tavi",
+  "keywords": [
+    "let",
+    "fn",
+    "show",
+    "if",
+    "then",
+    "else",
+    "true",
+    "false",
+    "and",
+    "or",
+    "not"
+  ],
+  "constants": {
+    "pi": 3.141592653589793
+  },
+  "binaryPrecedence": {
+    "|>": 1,
+    "or": 2,
+    "and": 3,
+    "==": 4,
+    "!=": 4,
+    "<": 4,
+    "<=": 4,
+    ">": 4,
+    ">=": 4,
+    "..": 5,
+    "+": 6,
+    "-": 6,
+    "*": 7,
+    "/": 7,
+    "%": 7
+  },
+  "unaryPrecedence": {
+    "-": 8,
+    "not": 8
+  },
+  "builtins": {
+    "len": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "sum": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "min": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "max": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "reverse": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "sort": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "join": {
+      "arity": 2,
+      "argumentMode": "values"
+    },
+    "take": {
+      "arity": 2,
+      "argumentMode": "values"
+    },
+    "drop": {
+      "arity": 2,
+      "argumentMode": "values"
+    },
+    "text": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "upper": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "lower": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "map": {
+      "arity": 2,
+      "argumentMode": "per-item"
+    },
+    "keep": {
+      "arity": 2,
+      "argumentMode": "per-item"
+    },
+    "fold": {
+      "arity": 3,
+      "argumentMode": "per-item"
+    },
+    "scan": {
+      "arity": 3,
+      "argumentMode": "per-item"
+    },
+    "steps": {
+      "arity": 1,
+      "argumentMode": "pipeline"
+    },
+    "abs": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "round": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "floor": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "ceil": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "sin": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "cos": {
+      "arity": 1,
+      "argumentMode": "values"
+    },
+    "sqrt": {
+      "arity": 1,
+      "argumentMode": "values"
+    }
+  }
+}

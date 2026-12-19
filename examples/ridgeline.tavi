@@ -1,0 +1,9 @@
+# Draw a mountain range.
+fn slope(x) = 3 * cos(x / 3) + sin(x)
+
+let hills = 0..39
+  |> map(slope(it))
+  |> scan(12, acc + it)
+  |> map(round(it))
+
+show hills

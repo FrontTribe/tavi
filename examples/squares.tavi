@@ -1,0 +1,7 @@
+# Add the squares of the even numbers.
+let total = 1..10
+  |> keep(it % 2 == 0)
+  |> map(it * it)
+  |> sum
+
+show total

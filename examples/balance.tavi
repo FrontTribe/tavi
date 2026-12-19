@@ -1,0 +1,7 @@
+# Track a balance after each deposit or payment.
+let changes = [20, 15, -12, -30, -10, 12, 35, -5]
+
+let balances = changes
+  |> scan(0, acc + it)
+
+show balances

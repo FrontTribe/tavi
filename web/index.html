@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="refresh" content="0;url=../playground.html" data-template>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Tavi · Playground</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23f45223' d='M1 4h38L19 37V16H8z'/%3E%3C/svg%3E">
+  <style>/* STYLE */</style>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+    <symbol id="reset" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M5 4Q5 2 7 3L21 11Q23 12 21 13L7 21Q5 22 5 20Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="path" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M9 5h7.5a3.5 3.5 0 0 1 0 7h-9a3.5 3.5 0 0 0 0 7H15"/></symbol>
+    <symbol id="bulb" viewBox="0 0 24 24"><path d="M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9H9zm1 4h4"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+  </svg>
+  <header class="mast wrap">
+    <div class="brand">
+      <svg width="37" height="36" viewBox="0 0 37 36" aria-hidden="true"><path fill="#f45324" d="M0 3h36L29 14H7zM11 17h16L11 35z"/><path fill="#c53512" d="M11 17h16l-16 6z"/></svg>
+      <span>Tavi</span>
+      <span class="slash">/</span><span class="sub">Playground</span>
+    </div>
+    <nav>
+      <button id="guideBtn"><svg><use href="#book"/></svg>Quick guide</button>
+      <button id="download" aria-label="Save script" title="Save script"><svg><use href="#save"/></svg><span>Save script</span></button>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="workspace" aria-label="Tavi playground">
+      <section class="source" aria-label="Script editor">
+        <div class="bar">
+          <div class="picker">
+            <button id="pick" aria-expanded="false" aria-controls="menu" title="Choose an example or open a script">
+              <svg><use href="#code"/></svg><span id="filename"></span><svg class="down"><use href="#chevron"/></svg>
+            </button>
+            <div id="menu" hidden>
+              <div class="eyebrow">Examples</div>
+              <div id="choices"></div>
+              <div class="file-actions">
+                <button id="blank">+ &nbsp; New script</button>
+                <button id="open"><svg><use href="#upload"/></svg> Open file…</button>
+              </div>
+              <input id="uploadFile" type="file" accept=".tavi,.txt" hidden>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="icon" id="revert" aria-label="Reset current script" title="Reset current script"><svg><use href="#reset"/></svg></button>
+            <button id="run"><svg><use href="#play"/></svg>Run <kbd id="shortcut">⌘ ↵</kbd></button>
+          </div>
+        </div>
+        <div class="editor" id="editor">
+          <div class="gutter" aria-hidden="true"><pre id="numbers"></pre></div>
+          <div class="sheet">
+            <div id="activeLine" hidden></div>
+            <pre id="paint" aria-hidden="true"></pre>
+            <textarea id="source" aria-label="Tavi source code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+          </div>
+        </div>
+        <div class="hint"><svg><use href="#bulb"/></svg><span id="tip"></span></div>
+        <div class="statusline">
+          <span id="cursor">Ln 1, Col 1</span>
+          <span id="status">Ready</span>
+          <label class="engine">Engine
+            <select id="engine" title="Changing the engine runs the current script">
+              <option value="tree">Tree</option>
+              <option value="bytecode">Bytecode</option>
+            </select>
+          </label>
+        </div>
+      </section>
+      <section class="results" aria-label="Results">
+        <div class="bar">
+          <h2><svg><use href="#terminal"/></svg><span id="outputTitle">Output</span></h2>
+          <div class="actions">
+            <button id="back" hidden>Show output</button>
+            <span id="timing" role="status"></span>
+            <button id="copyBtn" class="icon" aria-label="Copy output" title="Copy output"><svg><use href="#copy"/></svg></button>
+          </div>
+        </div>
+        <div id="display" tabindex="0" aria-label="Program output">
+          <div id="plot" hidden>
+            <div class="meta"><span id="count"></span><span id="readout"></span></div>
+            <div id="chart"></div>
+          </div>
+          <pre id="result"></pre>
+          <button id="errorLink" hidden></button>
+        </div>
+        <section class="trace">
+          <div class="trace-head"><h2><svg><use href="#path"/></svg>Pipeline</h2><span id="traceHint">Select a step to inspect it</span></div>
+          <div id="steps"></div>
+        </section>
+      </section>
+    </section>
+    <footer><span>Tavi <span class="version">v0.2.0</span></span><span>Runs locally in your browser</span></footer>
+  </main>
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <div class="bar"><h2 id="guideTitle"><svg><use href="#book"/></svg>Quick guide</h2>
+      <button class="icon" id="closeGuide" aria-label="Close guide"><svg><use href="#close"/></svg></button>
+    </div>
+    <article>
+      <h3>Start with a value</h3>
+      <p>Use <code>let</code> to name a value once. Use <code>show</code> to print it. A line starting with <code>#</code> is a comment.</p>
+      <pre>let name = "Tavi"
+show "Hello, " + name + "!"</pre>
+      <h3>Build a pipeline</h3>
+      <p><code>1..5</code> includes both ends. Each <code>|&gt;</code> passes the value on its left to the first argument of the next function.</p>
+      <pre>show 1..5
+  |&gt; keep(it &gt; 2)
+  |&gt; map(it * it)
+  |&gt; sum            # 50</pre>
+      <p>Inside <code>map</code> and <code>keep</code>, <code>it</code> is the current item. <code>index</code> starts at zero. Select a step in the Pipeline panel to inspect its result.</p>
+      <h3>Keep the intermediate values</h3>
+      <p><code>steps</code> returns the original input and each result as a list. A pipeline inside a stage stays separate.</p>
+      <pre>let path = steps(1..3 |&gt; reverse |&gt; sum)
+show path[1]       # [3, 2, 1]</pre>
+      <p>Use <code>scan</code> to see the running totals or <code>fold</code> for the final total. <code>acc</code> starts at the value you supply.</p>
+      <pre>show 1..3 |&gt; scan(0, acc + it)  # [1, 3, 6]
+show 1..3 |&gt; fold(0, acc + it)  # 6</pre>
+      <h3>Define a function</h3>
+      <pre>fn sign(x) = if x &lt; 0 then -1 else 1
+show sign(-4)      # -1</pre>
+      <h3>Built-ins</h3>
+      <dl>
+        <dt>Lists</dt><dd>len, sum, min, max, sort, reverse, take, drop, join, map, keep, scan, fold</dd>
+        <dt>Text</dt><dd>text, len, upper, lower</dd>
+        <dt>Math</dt><dd>abs, round, floor, ceil, sqrt, sin, cos, pi</dd>
+        <dt>Logic</dt><dd>true, false, and, or, not, ==, !=, &lt;, &lt;=, &gt;, &gt;=</dd>
+      </dl>
+      <p>Choose an example from the filename menu. Press <strong>⌘ Enter</strong> or <strong>Ctrl Enter</strong> to run. Use <strong>Save script</strong> to download your changes.</p>
+      <h3>Choose an engine</h3>
+      <p>The <strong>Engine</strong> menu below the editor runs your current script again when you switch. <strong>Tree</strong> evaluates the syntax tree directly. <strong>Bytecode</strong> compiles the script into instructions and executes them. Both support pipeline inspection.</p>
+    </article>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script>
+  (() => {
+    /* SCRIPT */
+  })();
+  </script>
+</body>
+</html>
