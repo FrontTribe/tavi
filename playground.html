@@ -297,7 +297,7 @@ dd { margin: 0; font: 13px/1.6 var(--mono) }
         </section>
       </section>
     </section>
-    <footer><span>Tavi <span class="version">v0.2.0</span></span><span>Runs locally in your browser</span></footer>
+    <footer><span>Tavi <span class="version">v0.3.0</span></span><span>Runs locally in your browser</span></footer>
   </main>
   <dialog id="guide" aria-labelledby="guideTitle">
     <div class="bar"><h2 id="guideTitle"><svg><use href="#book"/></svg>Quick guide</h2>
@@ -712,7 +712,7 @@ if (typeof module !== 'undefined') module.exports = createBytecode;
 
 'use strict';
 
-// Tavi 0.2.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.3.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -1251,7 +1251,7 @@ if (typeof module !== 'undefined') {
       arity, argumentMode: transforms.has(name) ? 'per-item' : name === 'steps' ? 'pipeline' : 'values'
     }]))
   };
-  module.exports = { run, prepare, compile, format, LanguageError, language };
+  module.exports = { run, prepare, compile, format, LanguageError, language, syntaxTree };
 }
 
 const examples = {"balance.tavi":"# Track a balance after each deposit or payment.\nlet changes = [20, 15, -12, -30, -10, 12, 35, -5]\n\nlet balances = changes\n  |> scan(0, acc + it)\n\nshow balances\n","factorial.tavi":"# Each call solves a smaller problem.\nfn factorial(n) =\n  if n <= 1 then 1\n  else n * factorial(n - 1)\n\nshow factorial(6)\n","hello.tavi":"# Change the name and run again.\nlet name = \"world\"\nshow \"Hello, \" + name + \"!\"\n","history.tavi":"# Save every step as ordinary data.\nlet history = steps(\n  1..6\n    |> keep(it > 3)\n    |> map(it * 2)\n    |> sum\n)\n\nshow history[0]\nshow history[1]\nshow history[2]\nshow history[3]\n","level-up.tavi":"# Which level do we reach after each quest?\nlet rewards = [40, 75, 35, 120]\nlet xpPerLevel = 100\n\nfn level(xp) = 1 + floor(xp / xpPerLevel)\n\nshow rewards\n  |> scan(0, acc + it)\n  |> map(level(it))\n","load-times.tavi":"# Count screen loads above the threshold in milliseconds.\nlet times = [120, 330, 300, 410, 195]\nlet slow = times |> keep(it > 300)\nshow slow\nshow \"Slow loads: \" + text(len(slow))\n","ridgeline.tavi":"# Draw a mountain range.\nfn slope(x) = 3 * cos(x / 3) + sin(x)\n\nlet hills = 0..39\n  |> map(slope(it))\n  |> scan(12, acc + it)\n  |> map(round(it))\n\nshow hills\n","squares.tavi":"# Add the squares of the even numbers.\nlet total = 1..10\n  |> keep(it % 2 == 0)\n  |> map(it * it)\n  |> sum\n\nshow total\n","words.tavi":"# Build an invitation from a list of names.\nlet guests = [\"Kai\", \"Mia\", \"Noa\"]\n\nlet message = guests\n  |> map(upper(it))\n  |> join(\" + \")\n\nshow \"Welcome, \" + message + \"!\"\n"};

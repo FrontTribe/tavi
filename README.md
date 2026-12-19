@@ -1,6 +1,6 @@
 # Tavi
 
-[Documentation](https://tavi-lang.vercel.app/docs/getting-started.html) · [Playground](https://tavi-lang.vercel.app/playground.html) · [Bytecode guide](https://tavi-lang.vercel.app/docs/bytecode.html)
+[Documentation](https://tavi-lang.vercel.app/docs/getting-started.html) · [Playground](https://tavi-lang.vercel.app/playground.html) · [Bytecode guide](https://tavi-lang.vercel.app/docs/bytecode.html) · [Native builds](https://tavi-lang.vercel.app/docs/native.html)
 
 Tavi is a small programming language for rules and calculations you want to inspect. A pipeline transforms data one step at a time. Wrap it in `steps()` to keep the input and every intermediate result.
 
@@ -39,6 +39,15 @@ node cli.cjs -e '1..5 |> sum'
 
 The first two runs print `[1, 2, 2, 3]`. Tracing also prints the running XP and level values to standard error. Disassembly lists the instructions without running them. Run `node cli.cjs` alone for an interactive prompt and use `.exit` to quit.
 
+**Native executable** — With a Rust toolchain installed, compile the same script and run it independently of Node.js. Use a fresh output path.
+
+```sh
+node cli.cjs build examples/level-up.tavi -o ./level-up
+./level-up
+```
+
+The executable prints `[1, 2, 2, 3]`. Read the [native guide](docs/native.md) for toolchain requirements, compatibility and source inspection.
+
 ## Learn Tavi
 
 | I want to… | Start here |
@@ -46,16 +55,17 @@ The first two runs print `[1, 2, 2, 3]`. Tracing also prints the running XP and 
 | Write a script and debug it | [First program](docs/getting-started.md) · [Examples](examples/) |
 | Look up a rule or a function | [Language reference](docs/reference.md) · [Built-ins](docs/builtins.md) |
 | Use Tavi inside an app or game | [Node.js embedding guide](docs/embedding.md) |
-| Understand the compiler and inspect instructions | [Bytecode guide](docs/bytecode.md) |
+| Reuse compiled instructions in JavaScript | [Bytecode guide](docs/bytecode.md) |
+| Build a standalone executable or inspect Rust source | [Native compiler](docs/native.md) |
 | Give a coding agent context | [Compact guide](docs/agents.md) |
 | Build an editor or parser | [Grammar](docs/grammar.ebnf) · [Generated language metadata](docs/language.json) |
 | Change the language | [Contributing](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) |
 
 ## What works today
 
-Tavi 0.2.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
+Tavi 0.3.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
 
-The compiler emits Tavi bytecode. Native executables and WebAssembly remain [future work](docs/roadmap.md). A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
+The experimental native compiler generates Rust and calls `rustc` to produce a standalone executable. The program reads its data from the script. A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
 
 ## Development
 
@@ -65,7 +75,7 @@ node site/build.cjs
 npm test
 ```
 
-The first build updates the offline playground and language metadata. The second writes the static website to `dist/`. Serve that directory with a static HTTP server to preview the site. Tests check both engines, the CLI, documentation examples, relative links and generated files.
+The first build updates the offline playground and language metadata. The second writes the static website to `dist/`. Serve that directory with a static HTTP server to preview the site. Tests cover the JavaScript engines, native builds, the CLI, documentation examples, relative links and generated files. Install Rust to exercise native executables.
 
 ## License
 

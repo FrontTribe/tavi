@@ -12,7 +12,12 @@ const help = `Tavi ${version}
   node cli.cjs [options] -             Read standard input
   node cli.cjs [options] -e '1..5 |> sum'
   node cli.cjs [options]               Start an interactive prompt
+  node cli.cjs build file.tavi -o program
+  node cli.cjs build file.tavi --emit-rust -o program.rs
 
+  build                     Compile a standalone executable with rustc
+  --emit-rust               Write Rust source instead of invoking rustc
+  -o PATH                   Choose a new output file for build
   --engine tree|bytecode    Choose an execution engine (default: tree)
   --trace                   Print pipeline stages to standard error
   --disassemble             List bytecode without running the program
@@ -48,13 +53,16 @@ function evaluate(source, label, { engine, trace, disassemble }, echo, previous)
     return result;
   } catch (error) {
     if (!(error instanceof LanguageError)) throw error;
-    const { line, column, message } = error;
-    console.error(`${label}:${line}:${column}: ${message}`);
-    const row = source.split(/\r\n?|\n/)[line - 1];
-    if (row !== undefined) {
-      console.error('  ' + row);
-      console.error('  ' + row.slice(0, column - 1).replace(/[^\t]/g, ' ') + '^');
-    }
+    diagnostic(error, source, label);
+  }
+}
+
+function diagnostic({ line, column, message }, source, label) {
+  console.error(`${label}:${line}:${column}: ${message}`);
+  const row = source.split(/\r\n?|\n/)[line - 1];
+  if (row !== undefined) {
+    console.error('  ' + row);
+    console.error('  ' + row.slice(0, column - 1).replace(/[^\t]/g, ' ') + '^');
   }
 }
 
@@ -88,7 +96,38 @@ function usageError(message) {
   process.exitCode = 2;
 }
 
+function build(args) {
+  let file, output, emitOnly = false;
+  for (let i = 0; i < args.length; i++) {
+    const option = args[i];
+    if (option === '--help' || option === '-h') return console.log(help);
+    if (option === '--emit-rust') { emitOnly = true; continue; }
+    if (option === '-o') {
+      if (output || !args[i + 1] || args[i + 1].startsWith('-')) return usageError('build requires one -o PATH');
+      output = args[++i];
+    } else if (option.startsWith('-')) {
+      return usageError('unknown build option ' + option);
+    } else if (file) return usageError('build takes one source file');
+    else file = option;
+  }
+  if (!file || !output) return usageError('build requires a file and -o PATH');
+  let source;
+  try {
+    source = fs.readFileSync(file, 'utf8');
+    const { buildNative, emitRust } = require('./native.cjs');
+    const label = require('node:path').basename(file);
+    if (emitOnly) fs.writeFileSync(output, emitRust(source, { label }), { flag: 'wx' });
+    else buildNative(source, output, { label });
+  } catch (error) {
+    if (error instanceof LanguageError) diagnostic(error, source, file);
+    else if (error.code === 'EEXIST') console.error('tavi: output already exists: ' + output);
+    else console.error('tavi: ' + error.message);
+    process.exitCode = 1;
+  }
+}
+
 function main(args) {
+  if (args[0] === 'build') return build(args.slice(1));
   const settings = { engine: 'tree', trace: false, disassemble: false };
   let options = true;
   let file, expression;

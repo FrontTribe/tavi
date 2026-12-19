@@ -1,6 +1,6 @@
 # Bytecode and the virtual machine
 
-Tavi 0.2 lets you run the same program in two ways. The default **tree** engine walks the parsed expressions. The **bytecode** engine translates those expressions into a sequence of instructions, then runs the instructions on a virtual machine (VM) written in JavaScript.
+The playground and Node.js runtime offer two engines. The default **tree** engine walks the parsed expressions. The **bytecode** engine translates those expressions into a sequence of instructions, then runs the instructions on a virtual machine (VM) written in JavaScript.
 
 Both engines accept the same files. No changes to Tavi syntax are needed.
 
@@ -64,4 +64,4 @@ Each instruction is a 32-bit word containing an 8-bit opcode and a 24-bit operan
 
 Branches skip the unselected part of `if`, `and` and `or`. Ordinary pipeline stages run in order. `steps` captures the outer pipeline, while tracing records nested stages as they finish. The VM keeps source positions for runtime diagnostics and checks the same [language limits](reference.md#errors-and-limits) as the tree engine.
 
-The compiler accepts Tavi source. There is no bytecode file loader, native executable generator or persistent cache in this release. The compiled callable lives in the current JavaScript process.
+The compiled callable lives in the current JavaScript process. There is no persistent bytecode cache or bytecode file loader. To build a standalone executable from the same Tavi source, use the [native compiler](native.md).

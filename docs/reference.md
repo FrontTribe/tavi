@@ -1,4 +1,4 @@
-# Tavi 0.2.0 language reference
+# Tavi 0.3.0 language reference
 
 Tavi evaluates expressions over numbers, booleans, strings and lists. A pipeline passes each result to the next function. Wrap the pipeline in `steps()` to use intermediate results in the program.
 
@@ -17,9 +17,11 @@ Each example is a complete script. See the [grammar](grammar.ebnf) for syntax an
 
 ## Execution engines
 
-The 0.1 source syntax remains valid. Both engines parse the same language. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for a virtual machine implemented in JavaScript. Engine selection belongs to the host or CLI. A script needs no changes to switch engines.
+All targets share the parser and accept the 0.1 syntax. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for a virtual machine implemented in JavaScript. Engine selection belongs to the host or CLI. A script needs no changes to switch engines.
 
 Use `node cli.cjs --engine bytecode file.tavi` to run the virtual machine or `node cli.cjs --disassemble file.tavi` to inspect the instructions without running them. See the [bytecode guide](bytecode.md) and [embedding guide](embedding.md) for more detail.
+
+The experimental [native compiler](native.md) builds a standalone executable with `node cli.cjs build file.tavi -o ./app`. It translates the parsed program into Rust and runs `rustc` at build time. See [native compatibility](native.md#compatibility-and-safety) for numeric and Unicode differences.
 
 ## Source and statements
 
@@ -197,7 +199,7 @@ In this example, `steps` captures the rows, their sums and the total. The two in
 | `scan` | One updated accumulator per input item, available to the program. |
 | `--trace` | Stage inputs and outputs in completion order, including nested pipelines. The CLI writes previews to standard error. |
 
-With tracing enabled, the example records `sum`, `sum`, `map`, `sum` and finally the separate `max` stage. Ordinary calls without a pipe do not create trace entries. Tracing leaves the program's values and printed output unchanged.
+With tracing enabled on the tree or bytecode engine, the example records `sum`, `sum`, `map`, `sum` and finally the separate `max` stage. Ordinary calls without a pipe do not create trace entries. Tracing leaves the program's values and printed output unchanged.
 
 ## Errors and limits
 

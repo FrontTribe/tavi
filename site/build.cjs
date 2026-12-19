@@ -20,7 +20,7 @@ function write(file, contents) {
 const url = id => '/docs/' + id + '.html';
 const groups = [
   ['Start here', [['getting-started', 'Your first program'], ['examples', 'Examples']]],
-  ['Language', [['reference', 'Language reference'], ['builtins', 'Built-in functions'], ['bytecode', 'Bytecode']]],
+  ['Language', [['reference', 'Language reference'], ['builtins', 'Built-in functions'], ['bytecode', 'Bytecode'], ['native', 'Native compiler']]],
   ['Integration', [['embedding', 'Embed in Node.js'], ['agents', 'Coding agents']]],
   ['Project', [['roadmap', 'Roadmap'], ['contributing', 'Contributing']]],
 ];
@@ -170,6 +170,8 @@ const install = 'git clone ' + repo + '.git\ncd tavi\nnode cli.cjs examples/leve
 const explore = [
   ['getting-started', 'Your first program', 'Build a game rule and check it one step at a time.'],
   ['reference', 'Language reference', 'Look up syntax, values, functions and limits.'],
+  ['bytecode', 'Bytecode', 'Compile once and reuse the instructions in JavaScript.'],
+  ['native', 'Native compiler', 'Build a standalone executable with Rust.'],
   ['embedding', 'Embed in Node.js', 'Run a Tavi script from your application.'],
   ['agents', 'Coding agents', 'Get a compact guide for an AI coding assistant.'],
 ];

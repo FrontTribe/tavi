@@ -17,5 +17,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
+      - run: rustc --version
       - run: npm test
+        env:
+          TAVI_REQUIRE_RUST: '1'
       - run: node site/build.cjs

@@ -1,6 +1,6 @@
 # Embed Tavi in a Node.js app
 
-Tavi 0.2 ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
+Tavi 0.3 ships as a [CommonJS module](../tavi.cjs) with no runtime dependencies. Save any JavaScript example as a `.cjs` file beside `tavi.cjs` and run it with Node.js 18 or later.
 
 The module also exports a `language` object for tooling. The generated [language metadata](language.json) contains the same keywords, operator precedence, constant and built-in signatures plus the package version. Each built-in lists its full argument count, including any value supplied by a pipe.
 
@@ -42,7 +42,7 @@ This encoding works for the checked numeric list. Tavi has no object or `null` l
 
 ## Choose an engine
 
-`run(source)` uses the tree interpreter by default. Pass `{ engine: 'bytecode' }` to compile and execute the same source. Both engines support tracing and return the same result fields.
+`run(source)` uses the tree interpreter by default. Pass `{ engine: 'bytecode' }` to compile and execute the same source. Both engines support tracing and return the same result fields. For a standalone executable, use the separate [native build API](native.md#build-from-nodejs).
 
 ```js
 const { run } = require('./tavi.cjs');

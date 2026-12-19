@@ -1,6 +1,6 @@
 'use strict';
 
-// Tavi 0.2.0 — shared front end, runtime and reference evaluator.
+// Tavi 0.3.0 — shared front end, runtime and reference evaluator.
 class LanguageError extends Error {
   constructor(message, line = 1, column = 1) {
     super(message);
@@ -539,5 +539,5 @@ if (typeof module !== 'undefined') {
       arity, argumentMode: transforms.has(name) ? 'per-item' : name === 'steps' ? 'pipeline' : 'values'
     }]))
   };
-  module.exports = { run, prepare, compile, format, LanguageError, language };
+  module.exports = { run, prepare, compile, format, LanguageError, language, syntaxTree };
 }

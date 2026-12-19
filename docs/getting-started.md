@@ -96,4 +96,8 @@ Run `node cli.cjs` in a terminal for an interactive prompt. Enter one complete s
 
 When a script fails, read the reported line and column first. For example, setting `xpPerLevel` to zero points to the division in `level`. Check the divisor and set it to a positive number. Run again to see the pipeline.
 
-Next, [call Tavi from a JavaScript app](embedding.md) or explore the [example programs](../examples/).
+## Where to go next
+
+- [Build a native executable](native.md) to run the quest example without Node.js.
+- [Call Tavi from a JavaScript app](embedding.md) to inspect results and traces in your own code.
+- [Explore the example programs](../examples/) to try other rules.
