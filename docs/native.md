@@ -17,6 +17,33 @@ The [quest example](../examples/level-up.tavi) prints `[1, 2, 2, 3]`. Compare it
 
 The `-o` option names the output file. Choose a new path for each build. Tavi refuses to overwrite an existing file. The executable contains the program and its data. Rebuild when you edit the script. Tavi uses the default CPU features of the Rust host target. Build separately for each platform you plan to support.
 
+## Read and write JSON from a native command
+
+A script can read one JSON document through the global `input`. Save the following source as `points.tavi`.
+
+```
+record Player(hp: Number)
+let team: [Player] = input.players
+{total: team |> map(it.hp) |> sum}
+```
+
+Build once, then supply new data on each invocation.
+
+```sh
+node cli.cjs build points.tavi --input-json --json -o ./points
+printf '%s\n' '{"players":[{"hp":8},{"hp":4}]}' | ./points
+```
+
+The result is `{"total": 12}`. The executable runs without Node.js, a Rust installation or third-party libraries.
+
+- `--input-json` reads a single UTF-8 JSON document from standard input through EOF. The input may be any JSON value. A script that already defines `input` keeps its local definition. Supply valid JSON even when the script ignores the value.
+- `--json` writes exactly one JSON value for the last statement. A final function declaration or empty script gives `null`. A final text value includes quotes. Earlier `show` statements still evaluate and count toward the output limit. Their lines stay out of JSON output.
+- The flags work independently. Without `--input-json` the command reads no input. Without `--json` the command writes each `show` line as usual. With the Node build API, set the corresponding `jsonInput` and `jsonOutput` boolean options on `buildNative` or `emitRust`.
+- Input is limited to 1 MiB (1,048,576 bytes), including whitespace. Use valid Unicode scalar values and finite numbers. The final occurrence of a duplicate key wins. The parser enforces 64 container levels and 10,000 entries per container while reading, including in an overwritten value. The ordinary text, expanded-data and execution limits apply on import.
+- Failed runs exit with status 1, send diagnostics to standard error and leave standard output empty. With `--json`, standard error contains one JSON object. Its `code` is `INPUT` for invalid standard input or `T100` for a language error. Language errors also report the original file's basename, line and column. Without `--json`, diagnostics use plain text.
+
+The JSON reader is included only in commands built with `--input-json`. Library mode keeps the existing numeric input parameter and has no access to the command's standard streams.
+
 ## Choose a target
 
 | Goal | Use |
@@ -27,7 +54,7 @@ The `-o` option names the output file. Choose a new path for each build. Tavi re
 
 ## Make the result visible
 
-An executable prints only what you pass to `show`. It takes its data from the script. It has no Tavi interface for reading arguments or standard input.
+In the default mode an executable prints only what you pass to `show`. By default it takes its data from the script. Enable [JSON streams](#read-and-write-json-from-a-native-command) to process new data without rebuilding.
 
 Save this example as `totals.tavi` to inspect a calculation inside the executable.
 
@@ -266,7 +293,7 @@ A successful build checks syntax. An expression such as `show 1 / 0` can still f
 
 ## Compatibility and safety
 
-Native compilation is experimental in Tavi 0.7.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
+Native compilation is experimental in Tavi 0.8.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
 
 Only compile and run scripts you trust. The [language limits](reference.md#errors-and-limits) bound evaluation work. They do not sandbox the compiler, limit its memory use or impose a deadline. Generated source and executables can contain data from the original script.
 

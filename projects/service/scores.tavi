@@ -1,0 +1,9 @@
+# A local scoreboard. Only a successful POST returns updated state.
+record Score(player: Text, points: Number)
+let entries: [Score] = if input.state == null then [] else input.state
+fn add(score: Score) =
+  if score.points < 0 or len(score.player) == 0 then {status: 400, body: {error: "Invalid score"}}
+  else {status: 201, body: score, state: take([score] + entries, 100)}
+if input.path != "/scores" then {status: 404, body: {error: "Unknown route"}}
+else if input.method == "POST" then add(input.body)
+else {status: 200, body: {scores: entries, total: entries |> map(it.points) |> sum}}

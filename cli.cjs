@@ -6,6 +6,7 @@ const readline = require('node:readline');
 const { run, compile, format, LanguageError } = require('./tavi.cjs');
 const { version } = require('./package.json');
 const { load, locate } = require('./modules.cjs');
+const host = require('./host.cjs');
 
 const help = `Tavi ${version}
 
@@ -15,9 +16,16 @@ const help = `Tavi ${version}
   node cli.cjs [options]               Start an interactive prompt
   node cli.cjs build file.tavi -o program
   node cli.cjs build file.tavi --emit-rust -o program.rs
+  node cli.cjs --input data.json --json file.tavi
+  node cli.cjs build file.tavi --input-json --json -o program
+  node cli.cjs serve file.tavi [--port 3000] [--store FILE]
 
   build                     Compile a standalone executable with rustc
   --emit-rust               Write Rust source instead of invoking rustc
+  --input FILE              Bind input to a JSON file or - for stdin
+  --input-json              Build a command that reads JSON on stdin
+  --json                    Print the final value as one JSON document
+  --output FILE             Save the result to a new file
   -o PATH                   Choose a new output file for build
   --engine tree|bytecode    Choose an execution engine (default: tree)
   --trace                   Print pipeline stages to standard error
@@ -33,14 +41,15 @@ function preview(value) {
   return text.length > 100 ? text.slice(0, 99) + '…' : text;
 }
 
-function evaluate(source, label, { engine, trace, disassemble, locations }, echo, previous) {
+function evaluate(source, label, settings, echo, previous) {
+  const { engine, trace, disassemble, locations, json, output } = settings;
   try {
     if (disassemble) {
       const listing = compile(source).disassemble();
       process.stdout.write(listing.endsWith('\n') ? listing : listing + '\n');
       return true;
     }
-    const result = run(source, { engine, trace });
+    const result = run(source, settings);
     if (trace) {
       for (const step of result.trace.slice(previous?.trace.length ?? 0)) {
         const origin = locations?.[step.line - 1];
@@ -50,12 +59,17 @@ function evaluate(source, label, { engine, trace, disassemble, locations }, echo
         console.error('Trace limited to the first ' + result.trace.length + ' stages. Execution continued.');
       }
     }
-    for (const line of result.output.slice(previous?.output.length ?? 0)) console.log(line);
-    if (echo && result.lastKind === 'expr') console.log(format(result.value));
+    const lines = json ? [JSON.stringify(result.value ?? null)] :
+      result.output.slice(previous?.output.length ?? 0);
+    if (!json && echo && result.lastKind === 'expr') lines.push(format(result.value));
+    if (output) fs.writeFileSync(output, lines.length ? lines.join('\n') + '\n' : '', {flag:'wx',mode:0o600});
+    else for (const line of lines) console.log(line);
     return result;
   } catch (error) {
-    if (!(error instanceof LanguageError)) throw error;
-    diagnostic(locate(error, locations), source, label);
+    locate(error, locations);
+    if (json) console.error(JSON.stringify(host.dataError(error,label)));
+    else if (error instanceof LanguageError) diagnostic(error, source, label);
+    else console.error('tavi: ' + error.message);
   }
 }
 
@@ -103,11 +117,13 @@ function usageError(message) {
 }
 
 function build(args) {
-  let file, output, emitOnly = false;
+  let file, output, emitOnly = false, jsonInput = false, jsonOutput = false;
   for (let i = 0; i < args.length; i++) {
     const option = args[i];
     if (option === '--help' || option === '-h') return console.log(help);
     if (option === '--emit-rust') { emitOnly = true; continue; }
+    if (option === '--input-json') { jsonInput = true; continue; }
+    if (option === '--json') { jsonOutput = true; continue; }
     if (option === '-o') {
       if (output || !args[i + 1] || args[i + 1].startsWith('-')) return usageError('build requires one -o PATH');
       output = args[++i];
@@ -122,8 +138,9 @@ function build(args) {
     ({source, locations} = load(file));
     const { buildNative, emitRust } = require('./native.cjs');
     const label = require('node:path').basename(file);
-    if (emitOnly) fs.writeFileSync(output, emitRust(source, { label, locations }), { flag: 'wx' });
-    else buildNative(source, output, { label, locations });
+    const options = { label, locations, jsonInput, jsonOutput };
+    if (emitOnly) fs.writeFileSync(output, emitRust(source, options), { flag: 'wx' });
+    else buildNative(source, output, options);
   } catch (error) {
     if (error instanceof LanguageError) diagnostic(locate(error, locations), source, file);
     else if (error.code === 'EEXIST') console.error('tavi: output already exists: ' + output);
@@ -134,6 +151,7 @@ function build(args) {
 
 function main(args) {
   if (args[0] === 'build') return build(args.slice(1));
+  if (args[0] === 'serve') return host.serve(args.slice(1));
   const settings = { engine: 'tree', trace: false, disassemble: false };
   let options = true;
   let file, expression;
@@ -141,6 +159,16 @@ function main(args) {
     const arg = args[i];
     if (options && arg === '--') { options = false; continue; }
     if (options && arg === '--trace') { settings.trace = true; continue; }
+    if (options && arg === '--json') { settings.json = true; continue; }
+    if (options && (arg === '--input' || arg === '--output')) {
+      const key = arg === '--input' ? 'inputFile' : 'output';
+      const value = args[++i];
+      if (settings[key] || !value || (value.startsWith('-') && !(key === 'inputFile' && value === '-'))) {
+        return usageError(arg + ' needs one file');
+      }
+      settings[key] = value;
+      continue;
+    }
     if (options && arg === '--disassemble') { settings.disassemble = true; continue; }
     if (options && arg === '--engine') {
       const engine = args[++i];
@@ -161,25 +189,45 @@ function main(args) {
     }
   }
 
+  if (settings.disassemble && (settings.json || settings.inputFile || settings.output)) {
+    return usageError('--disassemble cannot run a data job');
+  }
   if (file === undefined && expression === undefined && process.stdin.isTTY) {
+    if (settings.json || settings.inputFile || settings.output) return usageError('choose a file or -e for a data job');
     if (settings.disassemble) return usageError('--disassemble needs a file, -e, or standard input');
     return repl(settings);
   }
   const stdin = file === undefined || file === '-';
+  if (stdin && expression === undefined && settings.inputFile === '-') {
+    return usageError('cannot read both program and input from stdin');
+  }
+  const label = expression !== undefined ? '<eval>' : stdin ? '<stdin>' : file;
+  if (settings.inputFile) {
+    try { settings.input = host.readJSON(settings.inputFile); }
+    catch(error) {
+      console.error(settings.json ? JSON.stringify(host.dataError(error,label)) : 'tavi: '+error.message);
+      process.exitCode = 1;
+      return;
+    }
+  }
   let source = expression;
   if (source === undefined) {
     try {
       if (stdin) source = fs.readFileSync(0, 'utf8');
       else ({ source, locations: settings.locations } = load(file));
     } catch (error) {
-      if (error instanceof LanguageError) diagnostic(error, source, file);
+      if (settings.json) console.error(JSON.stringify(host.dataError(error,label)));
+      else if (error instanceof LanguageError) diagnostic(error, source, file);
       else console.error('tavi: ' + error.message);
       process.exitCode = 1;
       return;
     }
   }
-  const label = expression !== undefined ? '<eval>' : stdin ? '<stdin>' : file;
   if (!evaluate(source, label, settings, expression !== undefined)) process.exitCode = 1;
 }
 
-main(process.argv.slice(2));
+async function start() {
+  try { await main(process.argv.slice(2)); }
+  catch (error) { console.error('tavi: ' + error.message); process.exitCode = 1; }
+}
+start();

@@ -21,7 +21,7 @@ const url = id => '/docs/' + id + '.html';
 const groups = [
   ['Start here', [['getting-started', 'Your first program'], ['examples', 'Examples']]],
   ['Language', [['reference', 'Language reference'], ['builtins', 'Built-in functions'], ['modules', 'Modules'], ['bytecode', 'Bytecode'], ['native', 'Native compiler']]],
-  ['Integration', [['embedding', 'Embed in Node.js'], ['agents', 'Coding agents']]],
+  ['Integration', [['embedding', 'Embed in Node.js'], ['applications', 'Build an application'], ['agents', 'Coding agents']]],
   ['Project', [['roadmap', 'Roadmap'], ['contributing', 'Contributing']]],
 ];
 const guides = groups.flatMap(([section, items]) => items.map(([id, label]) => ({

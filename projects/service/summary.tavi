@@ -1,0 +1,3 @@
+record Score(player: Text, points: Number)
+let scores: [Score] = input
+{count: len(scores), total: scores |> map(it.points) |> sum}

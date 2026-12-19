@@ -1,0 +1,5 @@
+# Only accept a known action. The host validates every tool call again.
+let event = input
+if event.step == 0 then {tool: "lookup", args: {sku: event.task.sku}}
+else if event.last.available then {done: true, result: {action: "ship", sku: event.task.sku}}
+else {done: true, result: {action: "wait", sku: event.task.sku}}

@@ -31,7 +31,13 @@ const chosen = [
     'show 1..n |> map(label(index)) |> join("|")',
   'let xs = 1..n |> map(it * 3000)\nlet ys = xs |> sort\n' +
     'show join([ys[0], xs[len(xs)-1]], "\\n")',
-  'let xs = 1..n |> map(it % 7 - 5)\nshow join([xs |> fold(12, acc - it)], "")'
+  'let xs = 1..n |> map(it % 7 - 5)\nshow join([xs |> fold(12, acc - it)], "")',
+  'fn pick(n, index) = n[index]\nlet bag = 1..n |> map(7 - it % 4)\n' +
+    'let ranked = bag |> sort\nshow join([pick(ranked, n-1), pick(bag, 0), len(ranked)], ",")',
+  'fn combine(it, index) = it * 2 + index\nfn offset(x) = n + x\n' +
+    'show 1..n |> map(combine(index, offset(it))) |> join(",")',
+  'let scores = 1..n |> map(9000 - it * 3000)\nlet alias = scores\n' +
+    'let sorted = alias |> sort\nshow join([scores[0], alias[0], sorted[0]], ",")'
 ];
 
 test('the integer pass specializes rows, ordered filters and quantiles only with valid proofs', () => {
@@ -48,7 +54,9 @@ test('the integer pass specializes rows, ordered filters and quantiles only with
     'show 1\nshow 1..n |> map(it) |> join("")',
     'fn f(x) = f(x)\nshow 1..n |> map(f(it)) |> join("")',
     'show 1..n |> map(missing(it)) |> join("")',
-    'show 1..n |> map(if it < 9 then 1 else [2]) |> join("")'
+    'show 1..n |> map(if it < 9 then 1 else [2]) |> join("")',
+    'let xs = 1..n |> map(it % 7) |> sort\nshow xs |> join(",")',
+    'let rows = 1..n |> map([it, it % 4])\nshow rows |> keep(it[1] > 0) |> map(it[4]) |> sort |> join(",")'
   ]) assert(!build(source).includes(marker), source);
 });
 

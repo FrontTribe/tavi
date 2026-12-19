@@ -1,6 +1,6 @@
 # Working on Tavi
 
-Read [the compact language guide](docs/agents.md) before generating Tavi code. For exact syntax use [the grammar](docs/grammar.ebnf) and [language metadata](docs/language.json). Tavi 0.7.0 shares its syntax across the tree interpreter, [bytecode engine](docs/bytecode.md) and [native compiler](docs/native.md). The [roadmap](docs/roadmap.md) describes proposals.
+Read [the compact language guide](docs/agents.md) before generating Tavi code. For exact syntax use [the grammar](docs/grammar.ebnf) and [language metadata](docs/language.json). Tavi 0.8.0 shares its syntax across the tree interpreter, [bytecode engine](docs/bytecode.md) and [native compiler](docs/native.md). The [roadmap](docs/roadmap.md) describes proposals.
 
 - Follow [the contribution guide](CONTRIBUTING.md). Keep implementation, tests and user-facing documentation together when behavior changes.
 - Use `node cli.cjs -e '1..4 |> sum'` to check a small expression. Compare `node cli.cjs --trace file.tavi` with `node cli.cjs --engine bytecode --trace file.tavi` for execution changes. Inspect instructions with `node cli.cjs --disassemble file.tavi`.
