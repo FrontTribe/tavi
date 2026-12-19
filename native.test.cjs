@@ -180,3 +180,139 @@ sum(totals) + sum(last)`;
     'if false then ' + '1 + '.repeat(400) + '1 else 42', budget(4495), budget(4496)
   ]);
 });
+
+test('native fusion requires an exact reduction with unobservable intermediates', () => {
+  const marker = '// Fused integer pipeline';
+  for (const program of [
+    read('examples/squares.tavi'),
+    'fn adjustment(x) = if x >= 9 then floor(x / 2) else x\nshow 1..9 |> map(adjustment(it)) |> sum',
+    'let high = 8; 1..high |> keep(index < 4) |> len',
+    'show 4..-1 |> map(it - 2) |> scan(3, acc + it) |> sum',
+    'show 0..8 |> sort |> reverse |> take(2) |> sum'
+  ]) assert(emitRust(program).includes(marker), program);
+  for (const program of [
+    'steps(1..10 |> keep(it > 4) |> sum)', '1..3 |> map(it / 3) |> sum',
+    '1..5 |> map(it * 9007199254740991) |> sum',
+    '1..2 |> map(9007199254740991) |> sum',
+    '1..3 |> map(it % index) |> sum', '1..3 |> map(unknown(it)) |> sum',
+    '1..3 |> map(early(it)) |> sum; fn early(x) = x',
+    'fn rec(x) = rec(x)\n1..3 |> map(rec(it)) |> sum',
+    '1..2 |> map(it * .5) |> sum', '1..4 |> keep(1) |> sum',
+    '1..7 |> map(true) |> len', '0..9 |> sort |> take(-1) |> sum'
+  ]) assert(!emitRust(program).includes(marker), program);
+});
+
+test('constant-time series and bounded selection require the right proofs', () => {
+  const series = source => emitRust(source).includes('// Exact polynomial series');
+  assert(series('let n = 6; 2..n |> keep(it % 3 == 0) |> map(it * index + 4) |> sum'));
+  assert(!series('1..20 |> map(it * it * it) |> sum'));
+  assert(!series('1..20 |> keep(it % 3 == 1) |> sum'));
+  assert(!series('1..20 |> keep(index % 3 == 0) |> sum'));
+  assert(!series('1..20 |> map(it % 3) |> sum'));
+  assert(!series('1..20 |> map(it + 1) |> keep(it % 3 == 0) |> sum'));
+  const sorted = ' |> sort |> take(2) |> sum';
+  assert.match(emitRust('1..40 |> map(it % 7 - 2)' + sorted), /bins\[/);
+  assert.match(emitRust('1..40 |> map(it * 300)' + sorted), /select_nth_unstable/);
+});
+
+native('exact series and bounded selection handle empty, signed and repeated values', t => {
+  const cases = [
+    'let high = 10000; show 1..high |> keep(it % 2 == 0) |> map(it * it) |> sum',
+    'show 7..-37 |> keep(it % 5 == 0) |> map((it + index) * (index - 4)) |> sum',
+    'show -19..-3 |> keep(it % 4 == 0) |> map(-it * it + 2 * index) |> sum',
+    'show -4..19 |> keep(it % 3 == 0) |> len',
+    'show -9007199254740991..-9007199254740991 |> map(-it) |> sum',
+    'show 1..10000 |> map(-5) |> sort |> reverse |> take(9999) |> sum',
+    'show 1..12 |> keep(it > 19) |> map(it % 6) |> sort |> drop(3) |> sum',
+    'show 1..7 |> map(it * 300) |> sort |> reverse |> drop(2) |> sum'
+  ];
+  for (const end of [1, 3, 6, 9, 41]) {
+    cases.push(`let end = ${end}; show 1..end |> keep(it % 3 == 0) |> map(index * it - 3) |> sum`);
+  }
+  compare(t, cases);
+});
+
+native('integer reductions preserve order, indices, calls, precision and checked fallbacks', t => {
+  const cases = [
+    'show 16..-4 |> keep(it % 3 != 0) |> map(it * index) |> sum',
+    'show 1..24 |> keep(index % 3 == 0) |> keep(index >= 2) |> len',
+    'show 1..11 |> keep(it > 20) |> scan(1, acc + it) |> sum',
+    'show 15..1 |> keep(it >= 3) |> scan(-1, it + acc) |> sum',
+    'show -6..3 |> scan(5, it + acc) |> scan(42, acc + it) |> sum',
+    'show 0..16 |> keep(it % 2 == 0) |> scan(13, acc + it) |> keep(index > 2) |> sum',
+    'show 1..19 |> scan(0, acc + it) |> map(floor(it / 3)) |> sum',
+    'show -2147483648..-2147483646 |> map(it % -1) |> sum',
+    'show 2147483646..2147483647 |> map(it + 1) |> sum',
+    'fn half(n) = floor(n / 2)\nfn adjust(x) = if x > 3 then half(x + 2) else 7\nshow 2..12 |> map(adjust(it)) |> sum',
+    'fn cost(x,y) = x * x + y * y < 200\nshow 1..18 |> keep(cost(it, index)) |> len',
+    'show 0..10 |> map(4294967296 + it) |> map(it % 4294967297) |> sum',
+    'show 4294967294..4294967295 |> map(it % 41) |> sum',
+    'show 9007199254740991..9007199254740989 |> map(it % 11) |> sum',
+    'show -9007199254740991..-9007199254740989 |> map(it % 3) |> sum',
+    'let hi = 3; show 6..hi |> map(it * it) |> sum',
+    'let hi = 20000; show 0..hi |> map(it) |> sum',
+    'let hi = 4.5; show 0..hi |> map(it) |> sum',
+    'show 1..4 |> map(1/(it-4)) |> map(1/(it-1)) |> sum',
+    'show 1..3 |> map(it % index) |> sum', 'show 1..10 |> keep(false) |> sum',
+    '1..3 |> map(early(it)) |> sum; fn early(x) = x',
+    'show 1..3 |> map(9007199254740991 + it) |> sum',
+    'show 1..3 |> map(it * .5) |> sum', 'show 1..6 |> map(1e308 * it) |> len',
+    'show steps(1..4 |> map(it + index) |> sum)',
+    'let total = 0..5 |> map(it + 1) |> sum; show total + total'
+  ];
+  for (const order of ['sort', 'sort |> reverse']) {
+    for (const slice of ['take','drop']) {
+      for (const n of [0, 5, 50]) {
+        cases.push(`show 1..19 |> map(it * 3 % 8 - 1) |> ${order} |> ${slice}(${n}) |> sum`);
+      }
+    }
+  }
+  compare(t, cases);
+});
+
+native('fused and checked stages charge identical work, even at the last available unit', t => {
+  const cases = [
+    '1..17 |> keep(it % 3 != 0) |> map(index * it) |> sum',
+    '1..17 |> keep(it % 3 == 0) |> map(index * it) |> sum',
+    '1..2 |> keep(it % 3 == 0) |> len',
+    '1..15 |> keep(it % 3 == 0) |> len',
+    '1..17 |> map(index * it - 4) |> sum',
+    '1..17 |> keep(it != 9) |> map(it % 4 - 3) |> sort |> drop(2) |> sum',
+    '1..20 |> map(if it < 5 then 2 else floor(it / 2)) |> sum',
+    '0..11 |> scan(7, acc + it) |> map(it % 7) |> sum',
+    '0..23 |> keep(it > 2) |> keep(index % 2 == 1) |> len',
+    '6..1 |> sort |> reverse |> take(3) |> sum',
+    '1..17 |> sort |> drop(99) |> len'
+  ];
+  const marker = '// Compiled Tavi program\n';
+  const support = emitRust('', { library: true }).split(marker)[0];
+  const parts = [support];
+  for (const [i, source] of cases.entries()) {
+    // Wrapping a pipeline in a selected branch forces checked execution.
+    // The if expression and its test account for two additional entries.
+    for (const [mode, program] of [['fast',source],['slow','if true then (' + source + ') else 0']]) {
+      const rust = emitRust('let x = ' + program + '\nx', { library: true }).split(marker)[1];
+      assert.equal(rust.includes('// Fused integer pipeline'), mode === 'fast');
+      const instrumented = rust.replace('fn tavi_run()', 'pub(super) fn check(budget: usize)')
+        .replace('let rt = &mut Runtime::new();','let rt = &mut Runtime::new(); rt.left = budget;')
+        .replace('std::mem::take(&mut rt.output)', 'vec![rt.left.to_string()]');
+      parts.push(`mod ${mode}${i} { use super::*; ${instrumented} }`);
+    }
+  }
+  parts.push('fn main() {');
+  for (const i of cases.keys()) {
+    parts.push(`let expected = slow${i}::check(2_000_002).unwrap();
+      assert_eq!(fast${i}::check(2_000_000).unwrap(), expected);
+      let cost = 2_000_000 - expected.1[0].parse::<usize>().unwrap();
+      assert_eq!(fast${i}::check(cost).unwrap().1[0], "0");
+      assert!(fast${i}::check(cost - 1).is_err());`);
+  }
+  parts.push('}');
+  const dir = scratch(t);
+  const src = path.join(dir,'budget.rs'), exe = path.join(dir,'budget.exe');
+  fs.writeFileSync(src,parts.join('\n'));
+  const build = execute('rustc',['--edition=2021',src,'-o',exe]);
+  assert.equal(build.status,0,build.stderr);
+  const result = execute(exe,[]);
+  assert.equal(result.status,0,result.stderr);
+});

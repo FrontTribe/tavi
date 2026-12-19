@@ -1,4 +1,4 @@
-# Tavi 0.3.0 built-in functions
+# Tavi 0.4.0 built-in functions
 
 Tavi provides 24 built-ins. Use the exact number of arguments shown. A pipe supplies the first argument, so `take(scores, 3)` and `scores |> take(3)` are equivalent. The special form `steps` must wrap a pipeline. Inputs stay unchanged.
 

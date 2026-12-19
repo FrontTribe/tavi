@@ -63,9 +63,11 @@ The executable prints `[1, 2, 2, 3]`. Read the [native guide](docs/native.md) fo
 
 ## What works today
 
-Tavi 0.3.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
+Tavi 0.4.0 keeps the 0.1 syntax for immutable values, functions, recursion, conditionals, lists and pipelines. The default `tree` engine evaluates the syntax tree directly. The `bytecode` engine compiles that tree to instructions for Tavi's virtual machine. Both engines run in JavaScript and support the same pipeline inspection tools.
 
-The experimental native compiler generates Rust and calls `rustc` to produce a standalone executable. The program reads its data from the script. A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
+The experimental native compiler generates Rust and calls `rustc` to produce a standalone executable. In 0.4, it can [combine compatible pipeline stages](docs/native.md#how-native-pipelines-run) into one loop and avoid building intermediate lists. Rebuild existing scripts to use these optimizations. No syntax changes or extra flags are needed.
+
+Native executables read their data from the script. A host app handles input, storage, graphics, audio and networking. Programs run synchronously with [size and execution limits](docs/reference.md#errors-and-limits). Measure your own workload before choosing an engine for a time-critical loop.
 
 ## Development
 

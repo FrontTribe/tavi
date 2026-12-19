@@ -1,6 +1,30 @@
 // Numeric pipelines keep a packed buffer until a dynamic operation needs a V.
 // Each stage is eager and pays the same item and container costs as a V list.
 
+// Sum a degree-at-most-two polynomial using its first two forward
+// differences. Evaluate only real items, including on short or empty ranges.
+// With at most 10,000 terms, each bounded by 2^53, even the products before
+// cancellation fit comfortably in i128.
+#[inline]
+fn series_sum(size: usize, term: impl Fn(i128) -> i128) -> i128 {
+    if size == 0 {
+        return 0;
+    }
+    let a = term(0);
+    if size == 1 {
+        return a;
+    }
+    let b = term(1);
+    if size == 2 {
+        return a + b;
+    }
+    let c = term(2);
+    let n = size as i128;
+    let pairs = n * (n - 1) / 2;
+    let triples = pairs * (n - 2) / 3;
+    n * a + pairs * (b - a) + triples * (c - 2 * b + a)
+}
+
 // The caller checks for a zero divisor. Exact integers can use hardware
 // remainder without a floating-point library call. Keep the dividend's sign
 // for negative zero and fall back for fractions and large magnitudes.

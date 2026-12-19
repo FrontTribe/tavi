@@ -63,9 +63,87 @@ rustc --edition=2021 -C opt-level=3 -C codegen-units=1 ./level-up.rs -o ./level-
 ./level-up-manual
 ```
 
-The compiler turns the parsed expressions into Rust functions, branches and loops. For numeric pipelines it can keep items in a packed array of double-precision numbers. The program still evaluates each stage in order.
+The compiler turns the parsed expressions into Rust functions, branches and loops. The generated Rust is an implementation detail. Keep the `.tavi` file as the source you edit and review.
 
-The generated Rust is an implementation detail. Keep the `.tavi` file as the source you edit and review.
+## How native pipelines run
+
+Tavi 0.4 can combine several stages into one loop, a technique called **loop fusion**. For some regular sequences, it can also compute a total using a formula. These optimizations run automatically when you build a script. Rebuild an older executable to use them.
+
+### Sum a regular sequence
+
+Consider the [even squares example](../examples/squares.tavi).
+
+```tavi
+let total = 1..10
+  |> keep(it % 2 == 0)
+  |> map(it * it)
+  |> sum
+
+show total
+```
+```text
+220
+```
+
+The filter keeps 2, 4, 6, 8 and 10. Squaring those numbers gives 4, 16, 36, 64 and 100. Their sum is 220.
+
+The compiler knows that the retained numbers are evenly spaced and the mapping is quadratic. It can calculate the sum from the number of terms and the first three squares. This also works for some constant and linear mappings. Shorter sequences use only the terms present, and an empty sequence sums to zero.
+
+To inspect this example, run the following command and search `squares.rs` for `// Exact polynomial series`. The comment marks the calculation inside the generated program.
+
+```sh
+node cli.cjs build examples/squares.tavi --emit-rust -o ./squares.rs
+```
+
+### Combine stages in a loop
+
+Other range pipelines can use a single loop with a running total or count. The compiler recognizes selected combinations of `keep`, `map` and additive `scan` stages followed by `sum` or `len`. It can use integer arithmetic when the result is exact under Tavi's [number rules](reference.md#values-and-type-rules).
+
+The compiler looks for a complete pipeline on the right of a `let`, after `show` or as a standalone expression. It checks bounds for intermediate calculations and partial sums. It can use 32-bit integers for small values and wider integers for larger values or running totals. A fractional result or a potentially unsafe sum keeps the normal checked calculation.
+
+### Select part of a sorted range
+
+If you need just the sum of the highest or lowest scores, the compiler can skip a full sort. For a small range of possible scores, it can count how many times each score occurs. For a wider range, it can partition the list to isolate the requested values.
+
+```tavi
+show 1..13
+  |> map(it * 3 % 7)
+  |> sort
+  |> reverse
+  |> take(3)
+  |> sum
+```
+```text
+17
+```
+
+The highest score, 6, appears twice. Both copies count toward the top three, so the total is `6 + 6 + 5`. Returning the scores themselves or inspecting the stages with `steps` still gives the full ordering required by the script.
+
+### Format and join labels
+
+For some text pipelines the compiler can write a single string as it visits the range. This example formats three gate numbers and inserts a separator between them.
+
+```tavi
+show 1..3 |> map(upper("gate-" + text(it))) |> join(" / ")
+```
+```text
+GATE-1 / GATE-2 / GATE-3
+```
+
+This optimization handles a literal separator and selected combinations of string literals, `text(it)`, `text(index)` and `+`. It can apply `upper` or `lower` to ASCII text. Other case conversions use the ordinary Unicode implementation.
+
+### Preserve errors and intermediate results
+
+The generated Rust can include both an optimized calculation and a fallback that evaluates separate stages. The fallback handles cases where the optimized code cannot guarantee the same result, error order or [work limits](reference.md#errors-and-limits). Even a calculation that uses a formula remains subject to the same range and execution limits.
+
+Use `steps` to request every intermediate list explicitly. This shorter example shows the values in the order the program sees them.
+
+```tavi
+show steps(1..4 |> keep(it % 2 == 0) |> map(it * it) |> sum)
+```
+```text
+[[1, 2, 3, 4], [2, 4], [4, 16], 20]
+```
 
 ## Build from Node.js
 
@@ -95,7 +173,7 @@ A successful build checks syntax. An expression such as `show 1 / 0` can still f
 
 ## Compatibility and safety
 
-Native compilation is experimental in Tavi 0.3.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
+Native compilation is experimental in Tavi 0.4.0. All targets share the parser. Floating-point math can differ in the last digits, and a few decimal values can print differently even when they round back to the same number. Unicode case conversion depends on the tables used by JavaScript and Rust. Test the inputs that matter to your application on each target.
 
 Only compile and run scripts you trust. The [language limits](reference.md#errors-and-limits) bound evaluation work. They do not sandbox the compiler, limit its memory use or impose a deadline. Generated source and executables can contain data from the original script.
 

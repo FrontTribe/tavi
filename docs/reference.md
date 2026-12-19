@@ -1,4 +1,4 @@
-# Tavi 0.3.0 language reference
+# Tavi 0.4.0 language reference
 
 Tavi evaluates expressions over numbers, booleans, strings and lists. A pipeline passes each result to the next function. Wrap the pipeline in `steps()` to use intermediate results in the program.
 
@@ -141,7 +141,9 @@ false
 
 ## Pipelines and per-item expressions
 
-`input |> f(a, b)` calls `f(input, a, b)`. A stage with no extra arguments can use `|> f` or `|> f()`. Each stage finishes before the next one starts. A pipe can pass any value accepted by the next function. User-defined functions follow the same rule.
+`input |> f(a, b)` calls `f(input, a, b)`. A stage with no extra arguments can use `|> f` or `|> f()`. A pipe can pass any value accepted by the next function. User-defined functions follow the same rule.
+
+Pipeline results and errors behave as if each stage finishes before the next one starts. The [native compiler](native.md#how-native-pipelines-run) can combine stages when that preserves the observable behavior. Calling `steps` still gives you the input and every outer stage result.
 
 ```tavi
 fn discount(price, amount) = price - amount

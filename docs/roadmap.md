@@ -1,6 +1,6 @@
 # Tavi design goals
 
-[Tavi 0.3.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. WebAssembly and direct host bindings remain proposals. The sections below describe how to evaluate future changes.
+[Tavi 0.4.0](reference.md) ships a tree interpreter, a [bytecode virtual machine](bytecode.md) and an experimental [native compiler](native.md). Native builds use Rust to produce a standalone executable. WebAssembly and direct host bindings remain proposals. The sections below describe how to evaluate future changes.
 
 ## 1. Make programs easy to read and repair
 
@@ -10,11 +10,11 @@ Test whether people and coding agents can predict output, author a function and 
 
 ## 2. Speed up repeated work
 
-Applications can already reuse an expression tree with `prepare(source)` or a compiled program with `compile(source)`. Both construct intermediate lists eagerly. Native builds add a separate compilation step and can run without a JavaScript host.
+Applications can already reuse an expression tree with `prepare(source)` or a compiled program with `compile(source)`. Both JavaScript engines construct intermediate lists eagerly. The [native compiler](native.md#how-native-pipelines-run) can combine selected stages into one loop, sum regular sequences with a formula and select the highest or lowest values without sorting a whole list.
 
 1. Measure parsing separately from repeated execution. Profile function calls, numeric loops, allocations and example game updates.
 2. Profile instruction dispatch and local variable access. Compare changes with the existing bytecode engine on the same inputs.
-3. Try combining compatible numeric pipeline stages. Preserve observable intermediate values for `steps` and tracing, evaluation order, errors and resource limits. Keep separate stages whenever a transformation would change those semantics.
+3. Extend native optimizations to more pipeline shapes. Check intermediate values, error order and resource limits against the tree interpreter before enabling each new case.
 4. Check native output, numeric edge cases and diagnostics on multiple platforms. Track build time and executable size. Evaluate WebAssembly for browser hosts using the same behavior tests.
 
 Use equivalent optimized Rust programs as a performance target. Compare the same input and observable result, disclose which work is timed, and include both typical and slow batches. Report memory use and startup separately when measured. Avoid a single speed claim across different workloads.
